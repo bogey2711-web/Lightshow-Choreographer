@@ -1,0 +1,121 @@
+'use strict';
+/* Lightshow Choreographer desktop shell.
+ * The app is a single web page (app/index.html). It is served from a tiny local web server bound to 127.0.0.1 so that
+ * it runs as a normal http origin: saved shows persist, and Spotify sign-in works (Spotify accepts http://127.0.0.1 redirects).
+ * Updates come from this project's GitHub Releases through electron-updater. */
+const { app, BrowserWindow, Menu, dialog, shell, session } = require('electron');
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { autoUpdater } = require('electron-updater');
+
+const FIRST_PORT = 38475;   // keep stable: saved shows live under this origin
+const REPO_URL = 'https://github.com/bogey2711-web/lightshow-choreographer';
+let win = null, server = null, origin = '', manualCheck = false;
+
+if (!app.requestSingleInstanceLock()) { app.quit(); }
+else app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+
+function listen(port, tries) {
+  return new Promise((resolve, reject) => {
+    const srv = http.createServer((req, res) => {
+      const p = new URL(req.url, 'http://127.0.0.1').pathname;
+      if (p === '/' || p === '/index.html') {
+        let body;
+        try { body = fs.readFileSync(path.join(__dirname, 'app', 'index.html')); }
+        catch (e) { res.writeHead(500); res.end('Could not read the app.'); return; }
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(body);
+      } else { res.writeHead(404); res.end(); }
+    });
+    srv.once('error', err => {
+      if (err.code === 'EADDRINUSE' && tries > 0) resolve(listen(port + 1, tries - 1));
+      else reject(err);
+    });
+    srv.listen(port, '127.0.0.1', () => { server = srv; resolve(srv.address().port); });
+  });
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1480, height: 920, minWidth: 980, minHeight: 640,
+    backgroundColor: '#0a0c11', title: 'Lightshow Choreographer', autoHideMenuBar: true,
+    icon: path.join(__dirname, 'build', 'icon.png'),
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false }
+  });
+  win.loadURL(origin + '/');
+  win.on('closed', () => { win = null; });
+  // Links to other sites open in the normal browser; only the app itself and Spotify sign-in stay inside the window.
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.on('will-navigate', (e, url) => {
+    const u = new URL(url);
+    if (url.startsWith(origin) || u.hostname === 'accounts.spotify.com') return;
+    e.preventDefault();
+    if (u.protocol === 'https:') shell.openExternal(url);
+  });
+}
+
+function setupMenu() {
+  // Deliberately no Edit menu: the app uses Ctrl+C / Ctrl+X / Ctrl+V / Ctrl+Z itself for lighting nodes.
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { label: 'View', submenu: [
+      { role: 'reload' }, { role: 'togglefullscreen' }, { type: 'separator' },
+      { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' } ] },
+    { label: 'Help', submenu: [
+      { label: 'Check for updates…', click: () => checkForUpdates(true) },
+      { label: 'Project page on GitHub', click: () => shell.openExternal(REPO_URL) },
+      { type: 'separator' },
+      { label: 'About', click: () => dialog.showMessageBox(win, {
+          type: 'info', title: 'About', message: 'Lightshow Choreographer',
+          detail: `Version ${app.getVersion()}\nSpotify redirect address: ${origin}/` }) } ] }
+  ]));
+}
+
+function checkForUpdates(manual) {
+  if (!app.isPackaged) {
+    if (manual) dialog.showMessageBox(win, { type: 'info', message: 'Updates are only checked in the installed app.' });
+    return;
+  }
+  manualCheck = !!manual;
+  autoUpdater.checkForUpdates().catch(err => {
+    if (manualCheck) dialog.showMessageBox(win, { type: 'warning', message: 'Could not check for updates.', detail: String(err && err.message || err) });
+  });
+}
+
+function setupUpdates() {
+  if (!app.isPackaged) return;
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on('update-available', info => {
+    if (manualCheck) dialog.showMessageBox(win, { type: 'info', message: `Version ${info.version} is available.`, detail: 'It is downloading now. You will be asked to restart when it is ready.' });
+  });
+  autoUpdater.on('update-not-available', () => {
+    if (manualCheck) dialog.showMessageBox(win, { type: 'info', message: 'You have the latest version.', detail: `Version ${app.getVersion()}` });
+    manualCheck = false;
+  });
+  autoUpdater.on('update-downloaded', async info => {
+    manualCheck = false;
+    const r = await dialog.showMessageBox(win, {
+      type: 'info', buttons: ['Restart and update', 'Later'], defaultId: 0, cancelId: 1,
+      title: 'Update ready', message: `Version ${info.version} has been downloaded.`,
+      detail: 'Restart to install it. Your shows are saved automatically. If you choose Later, it installs when you close the app.' });
+    if (r.response === 0) autoUpdater.quitAndInstall(true, true);   // silent install, then reopen the app
+  });
+  autoUpdater.on('error', err => {
+    if (manualCheck) dialog.showMessageBox(win, { type: 'warning', message: 'Update check failed.', detail: String(err && err.message || err) });
+    manualCheck = false;
+  });
+  checkForUpdates(false);
+  setInterval(() => checkForUpdates(false), 4 * 60 * 60 * 1000);
+}
+
+app.whenReady().then(async () => {
+  // The page only needs normal web features; refuse camera, microphone, location and the rest.
+  session.defaultSession.setPermissionRequestHandler((wc, permission, cb) => cb(false));
+  try { origin = 'http://127.0.0.1:' + await listen(FIRST_PORT, 20); }
+  catch (e) { dialog.showErrorBox('Lightshow Choreographer', 'Could not start the local app server.\n' + e.message); app.quit(); return; }
+  setupMenu();
+  createWindow();
+  setupUpdates();
+});
+app.on('window-all-closed', () => { if (server) server.close(); app.quit(); });

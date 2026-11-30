@@ -1,0 +1,63 @@
+{
+  "name": "lightshow-choreographer",
+  "productName": "Lightshow Choreographer",
+  "version": "1.0.0",
+  "description": "Choreograph beat-synced stage lighting for a virtual concert and render it to video.",
+  "main": "main.js",
+  "author": "bogey2711-web",
+  "license": "UNLICENSED",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bogey2711-web/lightshow-choreographer.git"
+  },
+  "scripts": {
+    "start": "electron .",
+    "pack": "electron-builder --win --dir",
+    "dist": "electron-builder --win --publish never",
+    "release": "electron-builder --win --publish always"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.lightshowchoreographer.app",
+    "productName": "Lightshow Choreographer",
+    "copyright": "Lightshow Choreographer",
+    "directories": { "output": "dist" },
+    "files": [
+      "main.js",
+      "app/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Lightshow Choreographer",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "runAfterFinish": true,
+      "artifactName": "Lightshow-Choreographer-Setup-${version}.${ext}"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "bogey2711-web",
+        "repo": "lightshow-choreographer",
+        "releaseType": "release"
+      }
+    ]
+  }
+}
