@@ -10,7 +10,7 @@ const path = require('path');
 const { autoUpdater } = require('electron-updater');
 
 const FIRST_PORT = 38475;   // keep stable: saved shows live under this origin
-const REPO_URL = 'https://github.com/bogey2711-web/lightshow-choreographer';
+const REPO_URL = 'https://github.com/bogey2711-web/Lightshow-Choreographer';
 let win = null, server = null, origin = '', manualCheck = false;
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }

@@ -9,7 +9,7 @@
   "private": true,
   "repository": {
     "type": "git",
-    "url": "https://github.com/bogey2711-web/lightshow-choreographer.git"
+    "url": "https://github.com/bogey2711-web/Lightshow-Choreographer.git"
   },
   "scripts": {
     "start": "electron .",
@@ -55,7 +55,7 @@
       {
         "provider": "github",
         "owner": "bogey2711-web",
-        "repo": "lightshow-choreographer",
+        "repo": "Lightshow-Choreographer",
         "releaseType": "release"
       }
     ]
