@@ -1,7 +1,7 @@
 name: Build and release
 
 # Builds the Windows installer and publishes it as a GitHub release, which is what installed copies of the app update from.
-# It runs when the app changes on main: if the version in package.json has no release yet, it builds and publishes v<version>.
+# It runs when the app changes on main: if the version in package.json has no finished release yet, it builds and publishes v<version>.
 # (Publishing a release by hand with a v<version> tag works too.)
 on:
   push:
@@ -21,6 +21,8 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 
@@ -34,12 +36,20 @@ jobs:
             echo "Tag $GITHUB_REF_NAME does not match package.json version v$VER. Update the version in package.json first."
             exit 1
           fi
-          if [ "$GITHUB_REF_TYPE" = "branch" ] && git ls-remote --exit-code --tags origin "refs/tags/v$VER" >/dev/null 2>&1; then
+          # A version counts as released once its release has the updater file (latest.yml) attached.
+          if [ "$GITHUB_REF_TYPE" = "branch" ] && gh release view "v$VER" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx 'latest.yml'; then
             echo "release=no" >> "$GITHUB_OUTPUT"
             echo "v$VER is already released. Raise the version in package.json to publish a new release."
           else
             echo "release=yes" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Create the release first, so the uploads do not race to create it
+        if: steps.ver.outputs.release == 'yes'
+        shell: bash
+        run: |
+          VER="${{ steps.ver.outputs.version }}"
+          gh release view "v$VER" >/dev/null 2>&1 || gh release create "v$VER" --target "$GITHUB_SHA" --title "v$VER" --notes "Lightshow Choreographer $VER"
 
       - uses: actions/setup-node@v4
         if: steps.ver.outputs.release == 'yes'
@@ -50,8 +60,6 @@ jobs:
       - if: steps.ver.outputs.release == 'yes'
         run: npm ci
 
-      - name: Build installer and publish it to the GitHub release
+      - name: Build installer and attach it to the release
         if: steps.ver.outputs.release == 'yes'
         run: npx electron-builder --win --publish always
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
