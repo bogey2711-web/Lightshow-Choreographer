@@ -24,10 +24,11 @@ Spotify no longer gives tempo data to new apps, so after picking a song, load th
 
 You only do this when the app itself changes.
 
-1. Edit `app/index.html` (the whole app is that one file) and change `"version"` in `package.json`, for example `1.0.0` → `1.0.1`.
-2. Commit the changes.
-3. On GitHub: **Releases → Draft a new release → Choose a tag**, type `v1.0.1` (the same number as in `package.json`, with a `v` in front), choose **Create new tag**, then **Publish release**.
-4. The **Build and release** action (Actions tab) builds the installer and attaches it to the release, usually within about five minutes. Installed copies pick it up the next time they check.
+1. Edit `app/index.html` (the whole app is that one file) and raise `"version"` in `package.json`, for example `1.0.0` → `1.0.1`.
+2. Commit the changes to the `main` branch.
+3. The **Build and release** action (Actions tab) notices the new version, builds the installer and publishes it as release `v1.0.1`, usually within about five minutes. Installed copies pick it up the next time they check.
+
+If you change the app but forget to raise the version, nothing is published, so nobody receives the change. You can also publish by hand: **Releases → Draft a new release**, create a tag that matches the version (for example `v1.0.1`) and publish; the action attaches the installer.
 
 Do not edit a release's files by hand, and do not delete `latest.yml` from a release: the updater reads it.
 

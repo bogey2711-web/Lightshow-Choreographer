@@ -1,9 +1,17 @@
 name: Build and release
 
-# Publishing a release (or pushing a tag like v1.0.1) builds the Windows installer and attaches it to the release.
-# Installed copies of the app check this repository's latest release and update themselves.
+# Builds the Windows installer and publishes it as a GitHub release, which is what installed copies of the app update from.
+# It runs when the app changes on main: if the version in package.json has no release yet, it builds and publishes v<version>.
+# (Publishing a release by hand with a v<version> tag works too.)
 on:
   push:
+    branches: [main]
+    paths:
+      - package.json
+      - main.js
+      - app/**
+      - build/**
+      - .github/workflows/release.yml
     tags: ['v*']
   workflow_dispatch:
 
@@ -16,24 +24,34 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Work out whether this version still needs releasing
+        id: ver
+        shell: bash
+        run: |
+          VER="$(node -p "require('./package.json').version")"
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "v$VER" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match package.json version v$VER. Update the version in package.json first."
+            exit 1
+          fi
+          if [ "$GITHUB_REF_TYPE" = "branch" ] && git ls-remote --exit-code --tags origin "refs/tags/v$VER" >/dev/null 2>&1; then
+            echo "release=no" >> "$GITHUB_OUTPUT"
+            echo "v$VER is already released. Raise the version in package.json to publish a new release."
+          else
+            echo "release=yes" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/setup-node@v4
+        if: steps.ver.outputs.release == 'yes'
         with:
           node-version: 22
           cache: npm
 
-      - name: Check the tag matches the version in package.json
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: bash
-        run: |
-          pkg="v$(node -p "require('./package.json').version")"
-          if [ "$pkg" != "${GITHUB_REF_NAME}" ]; then
-            echo "Tag ${GITHUB_REF_NAME} does not match package.json version $pkg. Update the version in package.json first."
-            exit 1
-          fi
-
-      - run: npm ci
+      - if: steps.ver.outputs.release == 'yes'
+        run: npm ci
 
       - name: Build installer and publish it to the GitHub release
+        if: steps.ver.outputs.release == 'yes'
         run: npx electron-builder --win --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
