@@ -1,7 +1,7 @@
 {
   "name": "lightshow-choreographer",
   "productName": "Lightshow Choreographer",
-  "version": "1.3.2",
+  "version": "1.4.0",
   "description": "Choreograph beat-synced stage lighting for a virtual concert and render it to video.",
   "main": "main.js",
   "author": "bogey2711-web",
