@@ -12,7 +12,7 @@ const { autoUpdater } = require('electron-updater');
 const FIRST_PORT = 38475;   // keep stable: saved shows live under this origin
 const OWNER_REPO = 'bogey2711-web/Lightshow-Choreographer';
 const REPO_URL = 'https://github.com/' + OWNER_REPO;
-let win = null, server = null, origin = '', manualCheck = false, outcome = '', shownProblem = false;
+let win = null, server = null, origin = '', manualCheck = false, outcome = '', shownProblem = false, retries = 0;
 
 /* Everything the updater does is written to a log the user can open from Help, so a failed update is never silent. */
 const logPath = () => path.join(app.getPath('userData'), 'update.log');
@@ -85,19 +85,26 @@ const newer = (a, b) => {   // is version a newer than b?
   return false;
 };
 
-/* Independent safety net: ask GitHub for the newest release directly. If the automatic update did not start, offer the installer. */
+/* Independent safety net: ask GitHub for the newest release directly. If the automatic update did not work, offer the installer,
+   but only when that release actually has its files attached (a release can be public for a minute or two before they finish uploading). */
 async function fallbackCheck(userInitiated) {
   try {
     const res = await net.fetch(`https://api.github.com/repos/${OWNER_REPO}/releases/latest`,
       { headers: { 'User-Agent': 'Lightshow-Choreographer', 'Accept': 'application/vnd.github+json' } });
     if (!res.ok) throw new Error('GitHub answered ' + res.status);
-    const rel = await res.json(), latest = String(rel.tag_name || '').replace(/^v/, '');
-    ulog(`fallback check: latest=${latest} current=${app.getVersion()}`);
+    const rel = await res.json(), latest = String(rel.tag_name || '').replace(/^v/, ''), names = (rel.assets || []).map(a => a.name);
+    const ready = names.includes('latest.yml') && names.some(n => /\.exe$/i.test(n));
+    ulog(`fallback check: latest=${latest} current=${app.getVersion()} filesReady=${ready}`);
     if (latest && newer(latest, app.getVersion())) {
+      if (!ready) {
+        ulog('newest release is still being published');
+        if (userInitiated) dialog.showMessageBox(win, { type: 'info', message: `Version ${latest} is being published right now.`, detail: 'Its files are still uploading. Try Help → Check for updates again in a few minutes; the app will then download it by itself.' });
+        return;
+      }
       const r = await dialog.showMessageBox(win, {
         type: 'info', buttons: ['Download the new installer', 'Not now'], defaultId: 0, cancelId: 1,
         title: 'Update available', message: `Version ${latest} is available (you have ${app.getVersion()}).`,
-        detail: 'The automatic update did not complete, so you can download the installer and run it. It installs over the top and keeps your saved shows.' });
+        detail: 'The automatic update did not complete, so you can download the installer and run it. It installs over the top and keeps your saved shows. Help → Show the update log explains what went wrong.' });
       if (r.response === 0) shell.openExternal(rel.html_url);
     } else if (userInitiated) {
       dialog.showMessageBox(win, { type: 'info', message: 'You have the latest version.', detail: `Version ${app.getVersion()}` });
@@ -144,9 +151,13 @@ function setupUpdates() {
     if (r.response === 0) autoUpdater.quitAndInstall(true, true);   // silent install, then reopen the app
   });
   autoUpdater.on('error', err => {
-    outcome = 'error'; ulog('updater error: ' + (err && err.message || err));
+    const msg = String(err && err.message || err);
+    outcome = 'error'; ulog('updater error: ' + msg);
     const wasManual = manualCheck; manualCheck = false;
-    if (wasManual || !shownProblem) { shownProblem = true; fallbackCheck(wasManual); }
+    if (wasManual) { fallbackCheck(true); return; }
+    // An automatic check that fails is usually a release that is still uploading: retry quietly a few times before saying anything.
+    if (retries < 3) { retries++; ulog(`will check again in 2 minutes (${retries}/3)`); setTimeout(() => { outcome = ''; checkForUpdates(false); }, 2 * 60 * 1000); return; }
+    if (!shownProblem) { shownProblem = true; fallbackCheck(false); }
   });
   checkForUpdates(false);
   // If the automatic check has not produced an answer after a minute, ask GitHub directly.

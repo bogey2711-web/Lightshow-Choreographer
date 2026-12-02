@@ -36,20 +36,21 @@ jobs:
             echo "Tag $GITHUB_REF_NAME does not match package.json version v$VER. Update the version in package.json first."
             exit 1
           fi
-          # A version counts as released once its release has the updater file (latest.yml) attached.
-          if [ "$GITHUB_REF_TYPE" = "branch" ] && gh release view "v$VER" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx 'latest.yml'; then
+          # A version counts as released once its release is public and has the updater file (latest.yml) attached.
+          INFO="$(gh release view "v$VER" --json isDraft,assets --jq '[.isDraft, (([.assets[].name] | index("latest.yml")) != null)] | @csv' 2>/dev/null || echo '')"
+          if [ "$GITHUB_REF_TYPE" = "branch" ] && [ "$INFO" = "false,true" ]; then
             echo "release=no" >> "$GITHUB_OUTPUT"
             echo "v$VER is already released. Raise the version in package.json to publish a new release."
           else
             echo "release=yes" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Create the release first, so the uploads do not race to create it
+      - name: Create the release as a draft first, so the uploads do not race and nobody sees it half-finished
         if: steps.ver.outputs.release == 'yes'
         shell: bash
         run: |
           VER="${{ steps.ver.outputs.version }}"
-          gh release view "v$VER" >/dev/null 2>&1 || gh release create "v$VER" --target "$GITHUB_SHA" --title "v$VER" --notes "Lightshow Choreographer $VER"
+          gh release view "v$VER" >/dev/null 2>&1 || gh release create "v$VER" --draft --target "$GITHUB_SHA" --title "v$VER" --notes "Lightshow Choreographer $VER"
 
       - uses: actions/setup-node@v4
         if: steps.ver.outputs.release == 'yes'
@@ -63,3 +64,8 @@ jobs:
       - name: Build installer and attach it to the release
         if: steps.ver.outputs.release == 'yes'
         run: npx electron-builder --win --publish always
+
+      - name: Publish the release now that every file is attached
+        if: steps.ver.outputs.release == 'yes'
+        shell: bash
+        run: gh release edit "v${{ steps.ver.outputs.version }}" --draft=false --latest
