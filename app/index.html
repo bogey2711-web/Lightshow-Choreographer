@@ -55,6 +55,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;overflow-y:auto
 .pxgrid{display:grid;gap:3px;margin:6px 0}
 .pxgrid button{aspect-ratio:1;padding:0;border-radius:4px;min-width:0;background:#121620}
 .pxgrid button.on{background:#ffe9a8;border-color:#fff}
+.cells{display:flex;flex:none}
 .label .rm{display:none;padding:0 6px;line-height:1.3}
 .label:hover .rm{display:block}
 .corner{color:var(--dim);font-size:11px;z-index:6}
@@ -129,7 +130,7 @@ dialog::backdrop{background:#000a}
   <label>BPM <input id="bpm" type="number" min="30" max="300" step="0.1"></label>
   <button id="tap" title="Tap along to set the tempo">Tap</button>
   <button id="half" title="Halve the tempo (fixes double-time detection)">½×</button><button id="dbl" title="Double the tempo (fixes half-time detection)">2×</button>
-  <label>Beats <input id="beats" type="number" min="4" max="512"></label>
+  <label>Beats <input id="beats" type="number" min="4" max="20000"></label>
   <button id="detect" title="Analyse the loaded audio: find the tempo and first beat, then fit the grid">Detect beats</button>
   <button id="fit" title="Set the number of beats from the song length">Fit song</button>
   <span class="sep"></span>
@@ -2289,7 +2290,7 @@ function ask(msg){return new Promise(res=>{const d=$('#askDlg');$('#askMsg').tex
 const HOSTED=(()=>{try{return window.top!==window.self||!!window.claude}catch{return true}})();
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}}};
 const rgbCache={};
 const rgb=h=>rgbCache[h]||(rgbCache[h]=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)));
 const rgba=(h,a)=>{const [r,g,b]=rgb(h);return `rgba(${r},${g},${b},${a})`};
@@ -2447,6 +2448,7 @@ const BUILTIN_NODE=[
 
 /* ---------- project state ---------- */
 function migrateAim(p){
+  p.lead=p.lead|0;
   if(p.v>=3)return;
   p.rows.forEach(r=>{if(r.aim){r.aim.pan=Math.round(r.aim.pan*.8);if(r.aim.tilt>0)r.aim.tilt=Math.round(r.aim.tilt*.346)}});
   p.v=3;
@@ -2467,8 +2469,12 @@ const allNodePresets=()=>[...BUILTIN_NODE.map(p=>({...p,builtin:true})),...nodeP
 const allMotionPresets=()=>[...BUILTIN_MOTION.map(p=>({...p,builtin:true})),...motionPresets];
 
 let saveT=0;
-function save(){clearTimeout(saveT);saveT=setTimeout(()=>LS.set('lsc.project',P),250)}
+let saveWarned=false;
+function save(){clearTimeout(saveT);saveT=setTimeout(()=>{if(!LS.set('lsc.project',P)&&!saveWarned){saveWarned=true;toast('Autosave is full because this show is very large. Use Export in the top bar to keep a copy of your work.')}},250)}
 
+const MAXB=20000;
+/* The grid has P.lead columns before beat 1, so audio before the first beat is reachable. Column c is at audio time (c - lead) * 60/bpm + offset. */
+const LEAD=()=>P.lead|0,bq=b=>(((b-(P.lead|0))%4)+4)%4,barNo=b=>Math.floor((b-(P.lead|0))/4)+1;
 const getN=(r,b)=>P.grid[r]&&P.grid[r][b];
 const ensureN=(r,b)=>P.grid[r][b]||(P.grid[r][b]={color:null,pct:100,div:1,subs:null,motion:null});
 const isEmpty=n=>!n.color&&n.pct===100&&n.div===1&&!n.motion&&!n.pix;
@@ -2553,27 +2559,60 @@ function stampMotion(r,b,preset){
   ensureN(r,b).motion=clone(preset.m);
 }
 
+/* Moves every node by d columns so each stays on the same beat of the music (used when the lead-in length changes). */
+function shiftGrid(d){
+  if(!d)return 0;let dropped=0;
+  P.grid=P.grid.map(row=>{const o={};for(const k in row){const nb=+k+d;if(nb>=0)o[nb]=row[k];else dropped++}return o});
+  return dropped;
+}
+/* Sets the lead-in and the beat count so the grid covers the whole audio: the intro before beat 1 and the partial beat at the end. */
+function fitTimeline(durSec){
+  const p=60/P.bpm,off=+P.offset||0,lead=Math.max(0,Math.ceil(off/p-1e-6)),dropped=shiftGrid(lead-(P.lead|0));
+  P.lead=lead;
+  if(durSec>0)P.beats=clamp(Math.ceil((durSec-(off-lead*p))/p-1e-6),4,MAXB);
+  return dropped;
+}
 /* ---------- grid rendering ---------- */
 const grid=$('#grid'),gridScroll=$('#gridScroll'),playheadEl=$('#playhead');
 let CW=36;const LABEL_W=200;
+let WS=0,WE=0,winRaf=0;
 function renderGrid(){
-  const B=P.beats;let h='<div class="row hdr"><div class="label corner">Fixture \\ Beat</div>';
-  for(let b=0;b<B;b++)h+=`<div class="hcell${b%4?'':' bar'}" data-b="${b}">${b%4?`<small>${b%4+1}</small>`:`<b>${b/4+1}</b>`}</div>`;
-  h+='</div>';
+  const B=P.beats;
+  let h='<div class="row hdr"><div class="label corner">Fixture \\ Beat</div><div class="cells"></div></div>';
   P.rows.forEach((row,r)=>{
-    h+=`<div class="row" data-r="${r}"><div class="label" title="Click to set position, height and aim"><i class="dot t-${row.type}"></i><span>${esc(row.name)}</span><button class="rm" data-rm="${r}" title="Remove fixture">×</button></div>`;
-    for(let b=0;b<B;b++)h+=`<div class="cell${b%4?'':' bar'}" data-b="${b}"></div>`;
-    h+='</div>';
+    h+=`<div class="row" data-r="${r}"><div class="label" title="Click to set position, height and aim"><i class="dot t-${row.type}"></i><span>${esc(row.name)}</span><button class="rm" data-rm="${r}" title="Remove fixture">×</button></div><div class="cells"></div></div>`;
   });
   grid.innerHTML=h;
   grid.style.width=(LABEL_W+B*CW)+'px';
-  sel=null;drawSel();
-  P.grid.forEach((g,r)=>{for(const k in g){const b=+k;if(b<B)paintRange(r,b)}});
-  updateStageSize();
+  sel=null;drawSel();WS=WE=0;ensureWindow(true);updateStageSize();markSel();
 }
+/* Only the columns near the screen exist in the page, so a 20,000-beat show is as light as a 64-beat one. */
+function setWindow(s0,e0){
+  WS=s0;WE=e0;
+  let hh='',ch='';
+  for(let b=s0;b<e0;b++){
+    const q=bq(b);
+    hh+=`<div class="hcell${q?'':' bar'}" data-b="${b}">${q?`<small>${q+1}</small>`:`<b>${barNo(b)}</b>`}</div>`;
+    ch+=`<div class="cell${q?'':' bar'}" data-b="${b}"></div>`;
+  }
+  const rows=grid.children,ml=(s0*CW)+'px';
+  rows[0].children[1].innerHTML=hh;rows[0].children[1].style.marginLeft=ml;
+  for(let r=0;r<P.rows.length;r++){const c=rows[r+1].children[1];c.innerHTML=ch;c.style.marginLeft=ml}
+  P.grid.forEach((g,r)=>{for(const k in g){const b=+k;if(b>=s0-MAXSPAN&&b<e0)paintRange(r,b)}});
+}
+function ensureWindow(force){
+  const first=Math.floor(Math.max(0,gridScroll.scrollLeft)/CW),vis=Math.ceil(gridScroll.clientWidth/CW)+2,pad=Math.max(60,vis*2),half=pad>>1;
+  if(!force&&WE>WS){
+    const okL=WS===0||first>=WS+half,okR=WE>=P.beats||first+vis<=WE-half;
+    if(okL&&okR)return;
+  }
+  setWindow(Math.max(0,first-pad),Math.min(P.beats,first+vis+pad));
+}
+gridScroll.addEventListener('scroll',()=>{if(!winRaf)winRaf=requestAnimationFrame(()=>{winRaf=0;ensureWindow()})});
 function paintCell(r,b){
-  const row=grid.children[r+1],el=row&&row.children[b+1];if(!el)return;
-  const n=getN(r,b);let bg='',html='',cls='cell'+(b%4?'':' bar');
+  if(b<WS||b>=WE)return;
+  const row=grid.children[r+1],cont=row&&row.children[1],el=cont&&cont.children[b-WS];if(!el)return;
+  const n=getN(r,b);let bg='',html='',cls='cell'+(bq(b)?'':' bar');
   if(n){
     if(n.div>1){
       const st=n.subs.map((s,i)=>`${s.color?rgba(s.color,.12+.88*s.pct/100):'#141720'} ${i/n.div*100}% ${(i+1)/n.div*100}%`);
@@ -2663,7 +2702,7 @@ grid.addEventListener('mousedown',async e=>{
   if(hc){seek(+hc.dataset.b);return}
   const cell=e.target.closest('.cell');if(!cell)return;
   e.preventDefault();
-  const r=+cell.parentNode.dataset.r,b=+cell.dataset.b;
+  const r=+cell.closest('.row').dataset.r,b=+cell.dataset.b;
   if(e.button===0&&(e.ctrlKey||e.metaKey)){openEd(r,b);return}
   if(e.button===0&&(tool==='select'||e.shiftKey)){sel={r0:r,b0:b,r1:r,b1:b};drawSel();drag={sel:true};return}
   if(e.button!==0&&e.button!==2)return;
@@ -2673,11 +2712,11 @@ grid.addEventListener('mousedown',async e=>{
   actOn(r,b,true);
 });
 grid.addEventListener('mouseover',e=>{
-  const hc=e.target.closest('.cell');if(hc)hoverCell={r:+hc.parentNode.dataset.r,b:+hc.dataset.b};
+  const hc=e.target.closest('.cell');if(hc)hoverCell={r:+hc.closest('.row').dataset.r,b:+hc.dataset.b};
   if(!drag)return;
   if(!e.buttons){drag=null;return}
   const cell=e.target.closest('.cell');if(!cell)return;
-  const r=+cell.parentNode.dataset.r,b=+cell.dataset.b,key=r+','+b;
+  const r=+cell.closest('.row').dataset.r,b=+cell.dataset.b,key=r+','+b;
   if(drag.sel){sel.r1=r;sel.b1=b;drawSel();return}
   if(key===drag.last)return;drag.last=key;actOn(r,b,false);
 });
@@ -3254,7 +3293,7 @@ function renderScene(ctx,sc,W,H,beat,tMs,o){
   }
   if(!o.clean){
     ctx.fillStyle='#6f7890';ctx.font='11px system-ui';ctx.textBaseline='alphabetic';
-    ctx.fillText(`bar ${Math.floor(beat/4)+1} · beat ${Math.floor(beat)%4+1} · ${P.bpm} BPM`,10,14);
+    ctx.fillText(`bar ${barNo(Math.floor(beat))} · beat ${bq(Math.floor(beat))+1} · ${P.bpm} BPM`,10,14);
     ctx.fillText('AUDIENCE',W-70,H-6);
   }
 }
@@ -3299,11 +3338,15 @@ function blip(accent){
     o.connect(g).connect(actx.destination);o.start();o.stop(actx.currentTime+.07);
   }catch{}
 }
-function audioSeek(){if(audioEl)audioEl.currentTime=Math.max(0,playBeat*60/P.bpm+(+P.offset||0))}
+function audioSeek(){
+  if(!audioEl)return;
+  const t=beatToT(playBeat);
+  if(t>=0)audioEl.currentTime=t;else{audioEl.currentTime=0;audioEl.pause()}  /* before the audio begins: wait in silence */
+}
 function play(){
   if(playing)return;if(playBeat>=P.beats)playBeat=0;
   playing=true;startT=performance.now()-playBeat*beatMs();lastInt=Math.floor(playBeat)-1;
-  if(audioEl){audioSeek();audioEl.play().catch(()=>{})}
+  if(audioEl){audioSeek();if(beatToT(playBeat)>=0)audioEl.play().catch(()=>{})}
   $('#play').textContent='❚❚ Pause';
 }
 function pause(){playing=false;if(audioEl)audioEl.pause();$('#play').textContent='▶ Play'}
@@ -3317,7 +3360,7 @@ function seek(b,quiet){
 /* ---------- waveforms ---------- */
 const wfOv=$('#wfOv'),wfSc=$('#wfSc'),ovCache=document.createElement('canvas');
 let peaks=null,peakLv=[],audioBuf=null,peakDur=0,wfWin=16,ovKey='';const PR=200;
-const beatToT=b=>b*60/P.bpm+(+P.offset||0);
+const beatToT=b=>(b-(P.lead|0))*60/P.bpm+(+P.offset||0);
 function fitCanvas(c){
   const d=Math.min(2,window.devicePixelRatio||1),w=c.clientWidth,h=c.clientHeight;
   if(c.width!==Math.round(w*d)||c.height!==Math.round(h*d)){c.width=Math.round(w*d);c.height=Math.round(h*d)}
@@ -3338,13 +3381,13 @@ function waveCols(ctx,w,h,b0,b1,fill){
 }
 function drawOverview(){
   const{w,h,d}=fitCanvas(wfOv),ctx=wfOv.getContext('2d');
-  const key=[w,h,P.beats,P.bpm,P.offset,peaks&&peaks.length].join('|');
+  const key=[w,h,P.beats,P.bpm,P.offset,P.lead,peaks&&peaks.length].join('|');
   if(key!==ovKey){
     ovKey=key;ovCache.width=wfOv.width;ovCache.height=wfOv.height;
     const c=ovCache.getContext('2d');c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,w,h);
     const step=P.beats>256?16:4;
     c.fillStyle='#1c2231';
-    for(let b=0;b<P.beats;b+=step)c.fillRect(Math.round(b/P.beats*w),0,1,h);
+    for(let b=LEAD()%step;b<P.beats;b+=step)c.fillRect(Math.round(b/P.beats*w),0,1,h);
     if(peaks)waveCols(c,w,h,0,P.beats,'#4d86d9');
     else{c.fillStyle='#4a5470';c.font='11px system-ui';c.textBaseline='middle';c.fillText('Load an audio file (♪ Audio file) to see the song’s waveform here — the timeline below still works for scrubbing.',10,h/2)}
   }
@@ -3362,9 +3405,9 @@ function drawScroller(){
   const b0=playBeat-wfWin/2,b1=playBeat+wfWin/2;
   ctx.font='10px system-ui';ctx.textBaseline='top';
   for(let b=Math.max(0,Math.ceil(b0));b<=Math.min(P.beats,Math.floor(b1));b++){
-    const x=(b-b0)/wfWin*w,bar=b%4===0;
+    const x=(b-b0)/wfWin*w,bar=bq(b)===0;
     ctx.fillStyle=bar?'#3a4358':'#1c2231';ctx.fillRect(Math.round(x),0,1,h);
-    if(bar&&b<P.beats){ctx.fillStyle='#7f89a0';ctx.fillText(b/4+1,x+3,2)}
+    if(bar&&b<P.beats){ctx.fillStyle='#7f89a0';ctx.fillText(barNo(b),x+3,2)}
   }
   if(peaks)waveCols(ctx,w,h,b0,b1,'#6aa8ff');
   else{ctx.fillStyle='#232a3a';ctx.fillRect(0,h/2,w,1)}
@@ -3442,9 +3485,9 @@ function runDetect(auto){
     if(!r){toast('Could not find a clear beat in that audio. Set the tempo with Tap or type it in.');return}
     if(!auto)pushUndo();
     P.bpm=clamp(r.bpm,30,300);P.offset=r.offset;
-    P.beats=clamp(Math.floor((peakDur-P.offset)*P.bpm/60),4,512);
+    const dropped=fitTimeline(peakDur);
     seek(0,true);syncHeader();renderGrid();save();
-    toast(`Found ${P.bpm} BPM with the first beat at ${P.offset.toFixed(3)} s, and fitted ${P.beats} beats. If the tempo is half or double what you expect, use ½× / 2×; nudge the first beat with Offset.`);
+    toast(`Found ${P.bpm} BPM with the first beat at ${P.offset.toFixed(3)} s. The grid covers the whole song: ${LEAD()} lead-in beat${LEAD()===1?'':'s'} before beat 1, ${P.beats} beats in all.${dropped?' '+dropped+' node(s) moved off the start and were removed.':''} If the tempo is half or double what you expect, use ½× / 2×; nudge the first beat with Offset.`);
   },30);
 }
 async function loadPeaks(file){
@@ -3482,8 +3525,9 @@ function frame(){
       if($('#loop').checked){playBeat=0;startT=performance.now();lastInt=-1;audioSeek()}
       else{playBeat=P.beats;pause()}
     }
+    if(audioEl&&audioEl.paused&&!audioEl.ended){const ta=beatToT(playBeat);if(ta>=0&&ta<audioEl.duration){audioEl.currentTime=ta;audioEl.play().catch(()=>{})}}
     const bi=Math.floor(playBeat);
-    if(bi!==lastInt){lastInt=bi;if($('#click').checked)blip(bi%4===0)}
+    if(bi!==lastInt){lastInt=bi;if($('#click').checked)blip(bq(bi)===0)}
     const x=LABEL_W+playBeat*CW;
     if(x>gridScroll.scrollLeft+gridScroll.clientWidth-60||x<gridScroll.scrollLeft+LABEL_W)gridScroll.scrollLeft=x-LABEL_W-40;
   }
@@ -3506,13 +3550,14 @@ $('#bpm').onchange=e=>{
   const v=clamp(+e.target.value||120,30,300);
   P.bpm=v;e.target.value=v;if(playing)startT=performance.now()-playBeat*beatMs();audioSeek();save();
 };
-$('#beats').onchange=e=>{P.beats=clamp(Math.round(+e.target.value)||64,4,512);e.target.value=P.beats;renderGrid();save()};
-$('#offset').onchange=e=>{P.offset=+e.target.value||0;audioSeek();save()};
+$('#beats').onchange=e=>{P.beats=clamp(Math.round(+e.target.value)||64,4,MAXB);e.target.value=P.beats;renderGrid();save()};
+$('#offset').onchange=e=>{P.offset=+e.target.value||0;if(peaks){fitTimeline(peakDur);renderGrid()}audioSeek();save()};
 $('#fit').onclick=fitSong;
 function fitSong(){
-  const off=peaks?(+P.offset||0):0,dur=peaks?peakDur-off:(P.song&&P.song.dur)||0;
+  const dur=peaks?peakDur:(P.song&&P.song.dur)||0;
   if(dur<=0){toast('Load an audio file or pick a song with a known length first, or set the beat count by hand.');return}
-  P.beats=clamp(Math.floor(dur*P.bpm/60),4,512);syncHeader();renderGrid();save();
+  const dropped=fitTimeline(dur);syncHeader();renderGrid();save();
+  if(dropped)toast(dropped+' node(s) moved off the start of the grid and were removed.');
 }
 function setBpm(v){
   P.bpm=clamp(Math.round(v*100)/100,30,300);if(playing)startT=performance.now()-playBeat*beatMs();
@@ -3526,7 +3571,7 @@ $('#tap').onclick=()=>{
   taps.push(t);taps=taps.slice(-9);
   if(taps.length>1){const bpm=60000/((taps[taps.length-1]-taps[0])/(taps.length-1));P.bpm=clamp(Math.round(bpm*10)/10,30,300);syncHeader();save()}
 };
-$('#zoom').oninput=e=>{CW=+e.target.value;document.documentElement.style.setProperty('--cw',CW+'px');grid.style.width=(LABEL_W+P.beats*CW)+'px';drawSel()};
+$('#zoom').oninput=e=>{CW=+e.target.value;document.documentElement.style.setProperty('--cw',CW+'px');grid.style.width=(LABEL_W+P.beats*CW)+'px';drawSel();ensureWindow(true)};
 $('#audioBtn').onclick=()=>$('#audioFile').click();
 $('#audioFile').onchange=e=>{
   const f=e.target.files[0];if(!f)return;
@@ -3680,7 +3725,7 @@ $('#edWipe').onclick=()=>{delete P.grid[E.r][E.b];ensureN(E.r,E.b);paintAfter(E.
 function syncEdBrush(){}
 function refreshEd(){
   const n=edNode(),{r,b}=E;
-  $('#edTitle').textContent=`${P.rows[r].name} · bar ${Math.floor(b/4)+1}, beat ${b%4+1}`;
+  $('#edTitle').textContent=`${P.rows[r].name} · bar ${barNo(b)}, beat ${bq(b)+1}`;
   const first=n.div>1?(n.subs.find(s=>s.color)||{}).color:n.color;
   $('#edColor').value=first||curColor;
   $('#edPct').value=n.pct;$('#edPctV').textContent=n.pct+'%';
@@ -3937,7 +3982,7 @@ async function renderVideo(o,ctl,onProg){
   venc.configure(pick.cfg);
   if(withAudio){
     onProg({text:'Preparing audio…',frac:0});
-    const dur=n/fps,t0=b0*60/P.bpm+(+P.offset||0),sr=48000,len=Math.ceil(dur*sr);
+    const dur=n/fps,t0=beatToT(b0),sr=48000,len=Math.ceil(dur*sr);
     const oc=new OfflineAudioContext(2,len,sr),src=oc.createBufferSource();src.buffer=audioBuf;src.connect(oc.destination);
     if(t0>=0)src.start(0,t0);else src.start(-t0,0);
     const out=await oc.startRendering(),L=out.getChannelData(0),R=out.getChannelData(1);
@@ -4081,7 +4126,7 @@ async function pickTrack(t){
   const res=await fetchBpm(t.id);
   if(res){P.bpm=clamp(Math.round(res.bpm*10)/10,30,300);$('#spStatus').textContent=`BPM ${P.bpm} from ${res.src}.`}
   else $('#spStatus').textContent='';
-  P.beats=clamp(Math.round(P.song.dur*P.bpm/60),4,512);
+  fitTimeline(P.song.dur);
   syncHeader();renderGrid();save();songDlg.close();
   if(!res)setTimeout(()=>{toast('Spotify no longer shares tempo data with newer apps, so I couldn’t fetch the BPM for this track. I’ve kept '+P.bpm+' BPM — use Tap, or type the BPM in, then press “Fit song” to match the length.');$('#bpm').focus()},50);
 }
@@ -4089,7 +4134,7 @@ $('#mUse').onclick=()=>{
   const m=/^(\d+):(\d{1,2})$/.exec($('#mLen').value.trim());
   P.song={title:$('#mTitle').value.trim()||'Untitled',artist:$('#mArtist').value.trim(),dur:m?+m[1]*60+ +m[2]:0};
   P.bpm=clamp(+$('#mBpm').value||120,30,300);
-  if(P.song.dur)P.beats=clamp(Math.round(P.song.dur*P.bpm/60),4,512);
+  fitTimeline(P.song.dur);
   syncHeader();renderGrid();save();songDlg.close();
 };
 $('#songBtn').onclick=()=>{spUI();songDlg.showModal()};
@@ -4099,7 +4144,7 @@ $('#songClose').onclick=()=>songDlg.close();
 CW=+$('#zoom').value;
 syncHeader();syncBrush();renderGrid();spUI();spHandleRedirect();
 requestAnimationFrame(frame);
-window.__app={get P(){return P},get feat(){return feat},fixtureState,pixelState,aimTarget,renderVideo:(o,onProg)=>renderVideo(o,{cancelled:false},onProg||(()=>{})),
+window.__app={get P(){return P},beatToT:b=>beatToT(b),seek:b=>seek(b),audio:()=>audioEl,get win(){return[WS,WE]},get feat(){return feat},fixtureState,pixelState,aimTarget,renderVideo:(o,onProg)=>renderVideo(o,{cancelled:false},onProg||(()=>{})),
   frameURL:(beat,w,h,fx)=>{const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d'),sc=makeScene();
     renderScene(x,sc,w,h,beat,0,{d:1,clean:true,nr:12,boost:1.5,rays:13,preview:-1,blend:'screen',fog:true,flare:true});if(fx)postFX(x,w,h,sc,3);return c.toDataURL('image/png')}};
 })();
