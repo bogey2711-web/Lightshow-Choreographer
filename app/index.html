@@ -27,6 +27,8 @@ code{background:#0d1017;border:1px solid var(--line);border-radius:4px;padding:1
 #app{display:grid;grid-template-columns:minmax(0,1fr) 310px;grid-template-rows:auto minmax(0,1fr);height:100vh}
 header{grid-column:1/3;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
 header label{display:flex;align-items:center;gap:5px;color:var(--dim);white-space:nowrap}
+.barctl{display:flex;align-items:center;gap:4px;color:var(--dim);white-space:nowrap}
+.barctl button{padding:3px 10px;font-weight:700}
 .brand{font-weight:700;letter-spacing:.3px;font-size:15px}
 .brand b{background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
 .sep{flex:1}
@@ -142,6 +144,7 @@ dialog::backdrop{background:#000a}
   <button id="audioBtn" title="Load an audio file to play in sync with the show">♪ Audio file</button>
   <input id="audioFile" type="file" accept="audio/*" hidden>
   <label title="Seconds into the audio file at which beat 1 lands">Offset <input id="offset" type="number" step="0.01" value="0" style="width:62px">s</label>
+  <span class="barctl" title="If the bars start on the wrong beat, move which beat is beat 1 of each bar, one beat per click. The audio and your lighting stay where they are."><span>Bar start</span><button id="barMinus" aria-label="Start bars one beat earlier">−</button><button id="barPlus" aria-label="Start bars one beat later">+</button></span>
   <label>Zoom <input id="zoom" type="range" min="22" max="64" value="36" style="width:80px"></label>
   <button id="undo" title="Ctrl+Z">Undo</button>
   <button id="export">Export</button>
@@ -2518,7 +2521,7 @@ const BUILTIN_NODE=[
 
 /* ---------- project state ---------- */
 function migrateAim(p){
-  p.lead=p.lead|0;
+  p.lead=p.lead|0;p.bar=p.bar|0;
   if(p.v>=3)return;
   p.rows.forEach(r=>{if(r.aim){r.aim.pan=Math.round(r.aim.pan*.8);if(r.aim.tilt>0)r.aim.tilt=Math.round(r.aim.tilt*.346)}});
   p.v=3;
@@ -2544,7 +2547,8 @@ function save(){clearTimeout(saveT);saveT=setTimeout(()=>{if(!LS.set('lsc.projec
 
 const MAXB=20000;
 /* The grid has P.lead columns before beat 1, so audio before the first beat is reachable. Column c is at audio time (c - lead) * 60/bpm + offset. */
-const LEAD=()=>P.lead|0,bq=b=>(((b-(P.lead|0))%4)+4)%4,barNo=b=>Math.floor((b-(P.lead|0))/4)+1;
+/* P.bar (0-3) moves which beat counts as beat 1 of each bar, without touching the audio timing */
+const LEAD=()=>P.lead|0,BARS=()=>(P.lead|0)+(P.bar|0),bq=b=>(((b-BARS())%4)+4)%4,barNo=b=>Math.floor((b-BARS())/4)+1;
 const getN=(r,b)=>P.grid[r]&&P.grid[r][b];
 const ensureN=(r,b)=>P.grid[r][b]||(P.grid[r][b]={color:null,pct:100,div:1,subs:null,motion:null});
 const isEmpty=n=>!n.color&&n.pct===100&&n.div===1&&!n.motion&&!n.pix;
@@ -3580,13 +3584,13 @@ function waveCols(ctx,w,h,b0,b1,fill){
 }
 function drawOverview(){
   const{w,h,d}=fitCanvas(wfOv),ctx=wfOv.getContext('2d');
-  const key=[w,h,P.beats,P.bpm,P.offset,P.lead,peaks&&peaks.length].join('|');
+  const key=[w,h,P.beats,P.bpm,P.offset,P.lead,P.bar,peaks&&peaks.length].join('|');
   if(key!==ovKey){
     ovKey=key;ovCache.width=wfOv.width;ovCache.height=wfOv.height;
     const c=ovCache.getContext('2d');c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,w,h);
     const step=P.beats>256?16:4;
     c.fillStyle='#1c2231';
-    for(let b=LEAD()%step;b<P.beats;b+=step)c.fillRect(Math.round(b/P.beats*w),0,1,h);
+    for(let b=((BARS()%step)+step)%step;b<P.beats;b+=step)c.fillRect(Math.round(b/P.beats*w),0,1,h);
     if(peaks)waveCols(c,w,h,0,P.beats,'#4d86d9');
     else{c.fillStyle='#4a5470';c.font='11px system-ui';c.textBaseline='middle';c.fillText('Load an audio file (♪ Audio file) to see the song’s waveform here — the timeline below still works for scrubbing.',10,h/2)}
   }
@@ -3684,7 +3688,7 @@ function runDetect(auto){
     if(!r){toast('Could not find a clear beat in that audio. Set the tempo with Tap or type it in.');return}
     if(!auto)pushUndo();
     P.bpm=clamp(r.bpm,30,300);P.offset=r.offset;
-    const dropped=fitTimeline(peakDur);
+    P.bar=0;const dropped=fitTimeline(peakDur);
     seek(0,true);syncHeader();renderGrid();save();
     toast(`Found ${P.bpm} BPM with the first beat at ${P.offset.toFixed(3)} s. The grid covers the whole song: ${LEAD()} lead-in beat${LEAD()===1?'':'s'} before beat 1, ${P.beats} beats in all.${dropped?' '+dropped+' node(s) moved off the start and were removed.':''} If the tempo is half or double what you expect, use ½× / 2×; nudge the first beat with Offset.`);
   },30);
@@ -3751,6 +3755,11 @@ $('#bpm').onchange=e=>{
 };
 $('#beats').onchange=e=>{P.beats=clamp(Math.round(+e.target.value)||64,4,MAXB);e.target.value=P.beats;renderGrid();save()};
 $('#offset').onchange=e=>{P.offset=+e.target.value||0;if(peaks){fitTimeline(peakDur);renderGrid()}audioSeek();save()};
+function shiftBar(d){
+  P.bar=(((P.bar|0)+d)%4+4)%4;renderGrid();ovKey='';save();
+  toast(d>0?'Bar lines moved one beat later.':'Bar lines moved one beat earlier.');
+}
+$('#barMinus').onclick=()=>shiftBar(-1);$('#barPlus').onclick=()=>shiftBar(1);
 $('#fit').onclick=fitSong;
 function fitSong(){
   const dur=peaks?peakDur:(P.song&&P.song.dur)||0;
@@ -4396,9 +4405,9 @@ $('#songClose').onclick=()=>songDlg.close();
 CW=+$('#zoom').value;
 syncHeader();syncBrush();renderGrid();spUI();spHandleRedirect();
 requestAnimationFrame(frame);
-const APP_VERSION='1.2.0';
+const APP_VERSION='1.2.1';
 $('#verLine').textContent='Lightshow Choreographer v'+APP_VERSION;
-window.__app={get P(){return P},sizeOf,pixCol,hslHex,hexMix,beatToT:b=>beatToT(b),seek:b=>seek(b),audio:()=>audioEl,get win(){return[WS,WE]},get feat(){return feat},fixtureState,pixelState,aimTarget,renderVideo:(o,onProg)=>renderVideo(o,{cancelled:false},onProg||(()=>{})),
+window.__app={get P(){return P},barNoOf:b=>barNo(b),sizeOf,pixCol,hslHex,hexMix,beatToT:b=>beatToT(b),seek:b=>seek(b),audio:()=>audioEl,get win(){return[WS,WE]},get feat(){return feat},fixtureState,pixelState,aimTarget,renderVideo:(o,onProg)=>renderVideo(o,{cancelled:false},onProg||(()=>{})),
   frameURL:(beat,w,h,fx)=>{const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d'),sc=makeScene();
     renderScene(x,sc,w,h,beat,0,{d:1,clean:true,nr:12,boost:1.5,rays:13,preview:-1,blend:'screen',fog:true,flare:true,stripRes:260,stripWash:6});if(fx)postFX(x,w,h,sc,3);return c.toDataURL('image/png')}};
 })();
