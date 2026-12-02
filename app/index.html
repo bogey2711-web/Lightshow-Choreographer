@@ -72,6 +72,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;overflow-y:auto
 .cell{position:relative;flex:none;width:var(--cw);border-right:1px solid #181c27;border-bottom:1px solid #181c27;background-color:#0e1118;cursor:crosshair;user-select:none;overflow:hidden}
 .cell:hover{outline:1px solid #ffffff55;outline-offset:-1px;z-index:1}
 .cell i{position:absolute;left:2px;bottom:0;font-size:9px;font-style:normal;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000;pointer-events:none}
+.cell .mk2{position:absolute;right:2px;bottom:0;font-size:10px;color:#ffd58a;text-shadow:0 0 3px #000;pointer-events:none}
 .cell .mk{position:absolute;right:2px;top:0;font-size:11px;color:#9fd0ff;text-shadow:0 0 3px #000;pointer-events:none}
 .cell.mc{box-shadow:inset 0 -3px 0 #6aa8ff99}
 .cell.hm{box-shadow:inset 0 -3px 0 #6aa8ff}
@@ -240,17 +241,32 @@ dialog::backdrop{background:#000a}
           <div class="mctrls">
             <label><span>Type</span><select data-mk="type"></select><output></output></label>
             <label><span>Pan</span><input type="range" min="-100" max="100" data-mk="cx"><output></output></label>
-            <label><span>Tilt</span><input type="range" min="-100" max="200" data-mk="cy"><output></output></label>
+            <label><span>Tilt</span><input type="range" min="-100" max="100" data-mk="cy"><output></output></label>
             <label data-mov><span>Pan range</span><input type="range" min="0" max="100" data-mk="sx"><output></output></label>
-            <label data-mov><span>Tilt range</span><input type="range" min="0" max="150" data-mk="sy"><output></output></label>
+            <label data-mov><span>Tilt range</span><input type="range" min="0" max="100" data-mk="sy"><output></output></label>
             <label data-mov><span>Cycles</span><input type="range" min="0.25" max="16" step="0.25" data-mk="cycles"><output></output></label>
-            <label><span>Lasts</span><input type="range" min="0.25" max="32" step="0.25" data-mk="span"><output></output></label>
+            <label><span>Duration</span><input type="range" min="0.25" max="32" step="0.25" data-mk="span"><output></output></label>
             <label class="chk"><input type="checkbox" data-mk="reverse"> Reverse direction</label>
           </div>
           <canvas id="mPath" width="160" height="110"></canvas>
         </div>
         <div class="note" id="mHint"></div>
         <div class="line"><button id="mRemove">Remove motion</button></div>
+      </div>
+    </section>
+    <section id="edEnvSec">
+      <h4>Brightness fade / pulse</h4>
+      <div id="envNone"><button id="envAdd">+ Add a fade or pulse to this node</button></div>
+      <div id="envBox" hidden>
+        <div class="line">Shape <select id="envShape"></select></div>
+        <div class="mctrls" style="grid-template-columns:76px 1fr 70px">
+          <label><span>Duration</span><input type="range" id="envSpan" min="0.25" max="64" step="0.25"><output id="envSpano"></output></label>
+          <label><span>Cycles</span><input type="range" id="envCyc" min="0.25" max="32" step="0.25"><output id="envCyco"></output></label>
+          <label><span>Lowest</span><input type="range" id="envMin" min="0" max="100"><output id="envMino"></output></label>
+        </div>
+        <canvas id="envPrev" width="320" height="56" style="width:100%;max-width:320px;background:#05060a;border-radius:6px;margin-top:6px"></canvas>
+        <div class="note" id="envHint"></div>
+        <div class="line"><button id="envRemove">Remove</button></div>
       </div>
     </section>
     <section id="edPixSec" hidden>
@@ -264,12 +280,12 @@ dialog::backdrop{background:#000a}
         <label><span>Curve</span><input type="range" id="pxCrv" min="-100" max="100"><output id="pxCrvo"></output></label>
       </div>
       <div class="mctrls" id="pxTiming">
-        <label><span>Cycle</span><input type="range" id="pxLen" min="0.25" max="32" step="0.25"><output id="pxLeno"></output></label>
-        <label><span>Lasts</span><input type="range" id="pxSpan" min="0.25" max="64" step="0.25"><output id="pxSpano"></output></label>
+        <label><span>Cycles</span><input type="range" id="pxLen" min="0.25" max="32" step="0.25"><output id="pxLeno"></output></label>
+        <label><span>Duration</span><input type="range" id="pxSpan" min="0.25" max="64" step="0.25"><output id="pxSpano"></output></label>
         <label><span>Start at</span><input type="range" id="pxPhase" min="0" max="100"><output id="pxPhaseo"></output></label>
       </div>
       <div class="line" id="pxBlockRow">Segments <select id="pxSeg"><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="6">6</option><option value="8">8</option></select>
-        <small>Each step lights one segment. Changing this sets one step per beat; use Cycle for the length of a full lap.</small></div>
+        <small>Each step lights one segment. Changing this sets one step per beat over one lap; change Duration and Cycles to slow it down or repeat it.</small></div>
       <div class="line" id="pxDirRow">Direction <select id="pxDirMode"><option value="local">Along the fixture</option><option value="world">Relative to the stage</option></select>
         <label><input type="checkbox" id="pxRev"> Reverse</label></div>
       <div class="line" id="pxDirPad" hidden>Travels toward <input type="range" id="pxDir" min="0" max="355" step="5" style="flex:1;min-width:120px"><output id="pxDiro"></output><span id="pxArrows"></span></div>
@@ -347,7 +363,7 @@ dialog::backdrop{background:#000a}
         <label><span id="fxTiltL">Tilt</span><input type="range" id="fxTilt"><output id="fxTilto"></output></label>
       </div>
       <small id="fxAimNote"></small><br><small id="fxAimInfo" style="color:var(--text)"></small>
-      <div class="line"><button id="fxReset">Reset aim</button></div>
+      <div class="line"><button id="fxZero" title="Pan 0, tilt 0: straight down (straight up for floor lights), parallel to the stage vertical">Straight down (0°, 0°)</button><button id="fxReset">Reset aim</button></div>
     </section>
     <div class="line"><button id="fxMirror" title="Copy this fixture, and its lighting, to the opposite side of the stage">Mirror copy</button><button id="fxDelete">Remove fixture</button></div>
   </div>
@@ -2359,22 +2375,33 @@ const LIM={
 const PL_ORDER=['t0','t1','t2','left','right','floor'];
 const XMAX={t0:8,t1:8,t2:8,floor:7.5};
 const isTruss=pl=>pl[0]==='t';
-const zToTilt=z=>clamp(Math.round(z<=5?(5-z)/.13:-(z-5)/.05),-100,100);
-/* Aim target on the floor is x = pan/10 metres, depth z = 5 - tilt*0.13 toward the crowd (negative z is the audience). */
-function defaultAim(pl,x,z,type){
-  const side=pl==='left'||pl==='right';
-  if(pl==='floor')return{pan:clamp(Math.round(-x*3),-100,100),tilt:20};
+/* Pan and tilt are angles measured from the fixture itself, where 100 is 90 degrees. At 0 and 0 a light points straight down (straight up for
+   floor lights), parallel to the stage's vertical. Pan swings it toward stage right (+) or left (-); tilt swings it toward the audience (+) or the back (-). */
+const AIMDEG=.9;
+function aimDir(row,pan,tilt){
+  const a=pan*AIMDEG*Math.PI/180,b=tilt*AIMDEG*Math.PI/180,up=row.pl==='floor'?1:-1;
+  return[Math.sin(a)*Math.cos(b),up*Math.cos(a)*Math.cos(b),-Math.sin(b)];
+}
+function aimFromDir(d,up){
+  const b=Math.asin(clamp(-d[2],-1,1)),a=Math.atan2(d[0],up?d[1]:-d[1]);
+  return{pan:clamp(Math.round(a*180/Math.PI/AIMDEG),-100,100),tilt:clamp(Math.round(b*180/Math.PI/AIMDEG),-100,100)};
+}
+function aimToward(pl,F,T){const d=[T[0]-F[0],T[1]-F[1],T[2]-F[2]],l=Math.hypot(d[0],d[1],d[2])||1;return aimFromDir([d[0]/l,d[1]/l,d[2]/l],pl==='floor')}
+/* Sensible starting aims, worked out as angles from where each lamp hangs (stage lights angle in toward the stage, side lights and blinders face the crowd). */
+function defaultAim(pl,x,z,type,h){
+  const L=LIM[pl],side=pl==='left'||pl==='right',F=[side?L.x:x,h==null?L.def:h,isTruss(pl)?L.z:z];
+  if(pl==='floor')return{pan:clamp(Math.round(-x*1.2),-100,100),tilt:12};
   let tx,tz;
   if(type==='blinder'||type==='strobe'||type==='ledblind'){tx=x*.5;tz=-3}
   else if(type==='laser'){tx=side?(pl==='left'?-2.5:2.5):-x*.3;tz=-4}
   else if(side){tx=(pl==='left'?-1:1)*3.3;tz=-3}
   else{tx=-x*.4;tz=pl==='t0'?3:pl==='t1'?5:6.5}
-  return{pan:clamp(Math.round(tx/.1),-100,100),tilt:zToTilt(tz)};
+  return aimToward(pl,F,[tx,0,tz]);
 }
 function makeFixture(type,pl,x,z,h){
   const L=LIM[pl],side=pl==='left'||pl==='right';
   const r={type,name:'',pl,x:side?0:x,z:isTruss(pl)?L.z:z,h:clamp(h==null?L.def:h,L.min,L.max)};
-  r.aim=defaultAim(pl,x,r.z,type);r.seed=Math.floor(Math.random()*1e6);
+  r.aim=defaultAim(pl,x,r.z,type,r.h);r.am=2;r.seed=Math.floor(Math.random()*1e6);
   if(type==='strip'){const sd=pl==='left'||pl==='right';r.len=sd?6:isTruss(pl)?10:8;r.sa=0;r.se=sd?90:0}
   return r;
 }
@@ -2452,7 +2479,7 @@ function normRows(rows){
     if(typeof r.h!=='number')r.h=L.def;r.h=clamp(r.h,L.min,L.max);
     if(typeof r.x!=='number')r.x=n>1?Math.round((-7+14*i/(n-1))*2)/2:0;
     if(typeof r.z!=='number')r.z=r.pl==='floor'?9:isTruss(r.pl)?L.z:4;
-    if(!r.aim||typeof r.aim.pan!=='number')r.aim=defaultAim(r.pl,r.x,r.z,r.type);
+    if(!r.aim||typeof r.aim.pan!=='number'){r.aim=defaultAim(r.pl,r.x,r.z,r.type,r.h);r.am=2}
     if(r.seed==null)r.seed=Math.floor(Math.random()*1e6);
   });
   return rows;
@@ -2461,21 +2488,22 @@ const SWATCHES=[['Red','#ff2a2a'],['Orange','#ff7a1a'],['Amber','#ffb81c'],['Yel
   ['Sky','#3aa0ff'],['Blue','#2a3cff'],['Violet','#8a3dff'],['Magenta','#ff2ad4'],['Pink','#ff7ab8'],['White','#ffffff'],['Warm','#ffd9a0']];
 const MOTION_TYPES={static:['Fixed direction','⌖'],sweep:['Pan sweep (sine)','↔'],bounce:['Pan bounce (linear)','⇄'],tilt:['Tilt sweep','↕'],circle:['Circle','↻'],eight:['Figure 8','∞'],diag:['Diagonal sweep','⤢'],line:['Pan ramp (one way)','→'],tramp:['Tilt ramp (one way)','↓'],random:['Random jumps','⁂']};
 const BUILTIN_MOTION=[
-  {name:'Centre spot',m:{type:'static',cx:0,cy:0,sx:0,sy:0,cycles:1,span:1,reverse:false}},
-  {name:'Audience left',m:{type:'static',cx:-70,cy:0,sx:0,sy:0,cycles:1,span:1,reverse:false}},
-  {name:'Audience right',m:{type:'static',cx:70,cy:0,sx:0,sy:0,cycles:1,span:1,reverse:false}},
-  {name:'Sweep · 4 beats',m:{type:'sweep',cx:0,cy:0,sx:80,sy:0,cycles:1,span:4,reverse:false}},
-  {name:'Fast sweep · 2 beats',m:{type:'sweep',cx:0,cy:0,sx:80,sy:0,cycles:2,span:2,reverse:false}},
-  {name:'Circle · 4 beats',m:{type:'circle',cx:0,cy:0,sx:50,sy:40,cycles:1,span:4,reverse:false}},
-  {name:'Figure 8 · 8 beats',m:{type:'eight',cx:0,cy:0,sx:70,sy:40,cycles:1,span:8,reverse:false}},
-  {name:'Ramp L→R · 8 beats',m:{type:'line',cx:0,cy:0,sx:90,sy:0,cycles:1,span:8,reverse:false}},
-  {name:'Audience level → stage · 2 beats',m:{type:'tramp',cx:0,cy:100,sx:0,sy:100,cycles:1,span:2,reverse:true}},
-  {name:'Quick nod · ½ beat',m:{type:'tilt',cx:0,cy:0,sx:0,sy:50,cycles:1,span:.5,reverse:false}},
-  {name:'Tilt nod · 2 beats',m:{type:'tilt',cx:0,cy:0,sx:0,sy:60,cycles:1,span:2,reverse:false}},
-  {name:'Random jumps · 4 beats',m:{type:'random',cx:0,cy:0,sx:80,sy:50,cycles:4,span:4,reverse:false}},
+  {name:'Straight down',m:{type:'static',cx:0,cy:0,sx:0,sy:0,cycles:1,span:1,reverse:false}},
+  {name:'Angled left · 30°',m:{type:'static',cx:-33,cy:0,sx:0,sy:0,cycles:1,span:1,reverse:false}},
+  {name:'Angled right · 30°',m:{type:'static',cx:33,cy:0,sx:0,sy:0,cycles:1,span:1,reverse:false}},
+  {name:'Sweep · 4 beats',m:{type:'sweep',cx:0,cy:0,sx:50,sy:0,cycles:1,span:4,reverse:false}},
+  {name:'Fast sweep · 2 beats',m:{type:'sweep',cx:0,cy:0,sx:50,sy:0,cycles:2,span:2,reverse:false}},
+  {name:'Circle · 4 beats',m:{type:'circle',cx:0,cy:0,sx:40,sy:30,cycles:1,span:4,reverse:false}},
+  {name:'Figure 8 · 8 beats',m:{type:'eight',cx:0,cy:0,sx:45,sy:30,cycles:1,span:8,reverse:false}},
+  {name:'Ramp L→R · 8 beats',m:{type:'line',cx:0,cy:0,sx:60,sy:0,cycles:1,span:8,reverse:false}},
+  {name:'Audience level → down · 2 beats',m:{type:'tramp',cx:0,cy:50,sx:0,sy:50,cycles:1,span:2,reverse:true}},
+  {name:'Quick nod · ½ beat',m:{type:'tilt',cx:0,cy:0,sx:0,sy:40,cycles:1,span:.5,reverse:false}},
+  {name:'Tilt nod · 2 beats',m:{type:'tilt',cx:0,cy:0,sx:0,sy:50,cycles:1,span:2,reverse:false}},
+  {name:'Random jumps · 4 beats',m:{type:'random',cx:0,cy:0,sx:60,sy:40,cycles:4,span:4,reverse:false}},
 ];
 const sub=(c,p)=>({color:c,pct:p});
 const lp=(name,color,o)=>({name,cfg:{color,pct:100,div:1,subs:null,pix:Object.assign({pat:'all',react:'static',rate:1,mirror:false,c2:null,custom:null,soft:0,tail:.4,base:0,len:1,span:1,phase:0,rev:false,world:false,dir:0,seg:4,crv:0},o)}});
+const ep=(name,o)=>({name,cfg:{color:'#ffffff',pct:100,div:1,subs:null,env:Object.assign({shape:'out',span:1,cycles:1,min:0},o)}});
 const BUILTIN_NODE=[
   lp('LED block steps ×2','#ffffff',{pat:'blocks',seg:2,len:2,span:2}),
   lp('LED block steps ×3','#ffffff',{pat:'blocks',seg:3,len:3,span:3}),
@@ -2514,12 +2542,25 @@ const BUILTIN_NODE=[
   {name:'Quick flash ×4',cfg:{color:'#ffffff',pct:100,div:4,subs:[sub('#ffffff',100),sub(null,100),sub('#ffffff',100),sub(null,100)]}},
   {name:'Off-beat ×2',cfg:{color:'#ffffff',pct:100,div:2,subs:[sub(null,100),sub('#ffffff',100)]}},
   {name:'Triplet ×3',cfg:{color:'#ffffff',pct:100,div:3,subs:[sub('#ffffff',100),sub('#ffffff',100),sub('#ffffff',100)]}},
-  {name:'Fade out ×4',cfg:{color:'#ffffff',pct:100,div:4,subs:[sub('#ffffff',100),sub('#ffffff',70),sub('#ffffff',40),sub('#ffffff',15)]}},
-  {name:'Fade in ×4',cfg:{color:'#ffffff',pct:100,div:4,subs:[sub('#ffffff',15),sub('#ffffff',40),sub('#ffffff',70),sub('#ffffff',100)]}},
+  ep('Fade out',{shape:'out',span:1}),
+  ep('Fade in',{shape:'in',span:1}),
+  ep('Fade out · 4 beats',{shape:'out',span:4}),
+  ep('Fade in · 4 beats',{shape:'in',span:4}),
+  ep('Fade out (eased) · 2 beats',{shape:'out2',span:2}),
+  ep('Pulse × 2 per beat',{shape:'pulse',span:1,cycles:2}),
+  ep('Swell · 4 beats',{shape:'swell',span:4}),
+  ep('Flash decay ×4',{shape:'decay',span:1,cycles:4}),
+  ep('On / off ×8 over 4 beats',{shape:'gate',span:4,cycles:8}),
   {name:'16th stutter',cfg:{color:'#ffffff',pct:100,div:8,subs:[0,1,2,3,4,5,6,7].map(i=>sub(i%2?null:'#ffffff',100))}},
 ];
 
 /* ---------- project state ---------- */
+function migrateAimRel(p){
+  p.rows.forEach(r=>{
+    if(r.am===2)return;
+    const F=fixPos(r);r.aim=aimToward(r.pl,F,oldAimTarget(r,r.aim.pan,r.aim.tilt));r.am=2;
+  });
+}
 function migrateAim(p){
   p.lead=p.lead|0;p.bar=p.bar|0;
   if(p.v>=3)return;
@@ -2532,7 +2573,7 @@ function newProject(rig='club'){
 }
 function loadProject(){
   const p=LS.get('lsc.project',null);
-  if(p&&Array.isArray(p.rows)&&Array.isArray(p.grid)&&p.rows.length===p.grid.length&&p.rows.every(r=>TYPES[r.type])){normRows(p.rows);migrateAim(p);return p}
+  if(p&&Array.isArray(p.rows)&&Array.isArray(p.grid)&&p.rows.length===p.grid.length&&p.rows.every(r=>TYPES[r.type])){normRows(p.rows);migrateAim(p);migrateAimRel(p);return p}
   return newProject();
 }
 let P=loadProject();
@@ -2551,7 +2592,7 @@ const MAXB=20000;
 const LEAD=()=>P.lead|0,BARS=()=>(P.lead|0)+(P.bar|0),bq=b=>(((b-BARS())%4)+4)%4,barNo=b=>Math.floor((b-BARS())/4)+1;
 const getN=(r,b)=>P.grid[r]&&P.grid[r][b];
 const ensureN=(r,b)=>P.grid[r][b]||(P.grid[r][b]={color:null,pct:100,div:1,subs:null,motion:null});
-const isEmpty=n=>!n.color&&n.pct===100&&n.div===1&&!n.motion&&!n.pix;
+const isEmpty=n=>!n.color&&n.pct===100&&n.div===1&&!n.motion&&!n.pix&&!n.env;
 function prune(r,b){const n=getN(r,b);if(n&&isEmpty(n))delete P.grid[r][b]}
 const hasData=()=>P.grid.some(g=>Object.keys(g).length);
 
@@ -2620,13 +2661,13 @@ function setDiv(n,d){
 }
 const MAXSPAN=64;
 function covered(r,b){
-  for(let s=b-1;s>=Math.max(0,b-MAXSPAN+1);s--){const n=P.grid[r][s];if(n&&((n.motion&&s+n.motion.span>b)||(n.pix&&(n.pix.span||1)>1&&s+n.pix.span>b)))return true}
+  for(let s=b-1;s>=Math.max(0,b-MAXSPAN+1);s--){const n=P.grid[r][s];if(n&&((n.motion&&s+n.motion.span>b)||(n.pix&&(n.pix.span||1)>1&&s+n.pix.span>b)||(n.env&&(n.env.span||1)>1&&s+n.env.span>b)))return true}
   return false;
 }
 function stampNode(r,b,preset){
   const n=ensureN(r,b),c=clone(preset.cfg);
   if($('#recolor').checked){c.color=c.color&&curColor;if(c.subs)c.subs.forEach(s=>{if(s.color)s.color=curColor})}
-  n.color=c.color;n.pct=c.pct;n.div=c.div;n.subs=c.subs;n.pix=c.pix||null;
+  n.color=c.color;n.pct=c.pct;n.div=c.div;n.subs=c.subs;n.pix=c.pix||null;n.env=c.env||null;
 }
 function stampMotion(r,b,preset){
   if(!TYPES[P.rows[r].type].mover)return;
@@ -2697,11 +2738,12 @@ function paintCell(r,b){
     }
     if(n.motion){cls+=' hm';html+=`<b class="mk">${MOTION_TYPES[n.motion.type][1]}${n.motion.span>1?'→':''}</b>`}
     if(n.pix)html+=`<b class="mk">▦${(n.pix.span||1)>1?'→':''}</b>`;
+    if(n.env)html+=`<b class="mk2">◐${(n.env.span||1)>1?'→':''}</b>`;
   }
   if(covered(r,b))cls+=' mc';
   el.className=cls;el.style.background=bg;el.innerHTML=html;
 }
-function paintRange(r,b){const n=getN(r,b);const end=Math.min(P.beats,b+Math.ceil(n?Math.max(n.motion?n.motion.span:1,n.pix?(n.pix.span||1):1):1)+1);for(let k=b;k<end;k++)paintCell(r,k)}
+function paintRange(r,b){const n=getN(r,b);const end=Math.min(P.beats,b+Math.ceil(n?Math.max(n.motion?n.motion.span:1,n.pix?(n.pix.span||1):1,n.env?(n.env.span||1):1):1)+1);for(let k=b;k<end;k++)paintCell(r,k)}
 function paintAfter(r,b){for(let k=b;k<Math.min(P.beats,b+MAXSPAN+1);k++)paintCell(r,k)}
 
 /* mouse interaction */
@@ -2836,7 +2878,7 @@ function motionPos(m,u,seed){
     case 'tramp':{const f=u>=1?1:frac(ph);y=2*f-1;break}
     case 'random':{const s=Math.floor(ph);x=rnd(seed*.0137+s*2+1);y=rnd(seed*.0137+s*2+2);break}
   }
-  return{pan:clamp(m.cx+x*m.sx,-100,100),tilt:clamp(m.cy+y*m.sy,-100,200)};
+  return{pan:clamp(m.cx+x*m.sx,-100,100),tilt:clamp(m.cy+y*m.sy,-100,100)};
 }
 let motIdx=null;
 const buildMotionIdx=()=>P.grid.map(row=>Object.keys(row).filter(k=>row[k]&&row[k].motion).map(Number).sort((a,b)=>a-b));
@@ -3048,6 +3090,30 @@ function pixelState(row,n,beat,color,ap){
   for(let i=0;i<lv.length;i++){let v=lv[i];if(gam!==1)v=Math.pow(v,gam);if(base>0&&v<base)v=base;lv[i]=v;sum+=v;if(v>max)max=v;chk+=v*(i+1)}
   return{nx,ny,lv,avg:sum/lv.length,max,chk,c1:color,c2:px&&px.c2||null,hue:pat==='rainbow'?phi:null};
 }
+/* Brightness envelopes: a fade out, fade in, pulse and so on over a chosen duration, repeated for a number of cycles. They can run across the following nodes. */
+const ENV_SHAPES=[['out','Fade out'],['in','Fade in'],['out2','Fade out (eased)'],['in2','Fade in (eased)'],['pulse','Pulse (up then down)'],['swell','Swell (smooth)'],['decay','Flash decay'],['gate','On / off']];
+function envValue(e,u){
+  const p=frac(u*(e.cycles||1)),mn=(e.min||0)/100;let v;
+  switch(e.shape){
+    case 'in':v=p;break;
+    case 'out2':v=1-smooth01(p);break;
+    case 'in2':v=smooth01(p);break;
+    case 'pulse':v=1-Math.abs(2*p-1);break;
+    case 'swell':v=.5-.5*Math.cos(6.2832*p);break;
+    case 'decay':v=Math.exp(-4*p);break;
+    case 'gate':v=p<.5?1:0;break;
+    default:v=1-p;
+  }
+  return mn+(1-mn)*v;
+}
+function activeEnv(r,beat){
+  const row=P.grid[r],bi=Math.min(Math.floor(beat),P.beats-1);
+  for(let s=bi;s>=Math.max(0,bi-MAXSPAN);s--){
+    const n=row[s];
+    if(n&&n.env){if(s+(n.env.span||1)>beat)return{env:n.env,start:s};if(s===bi)return null}
+  }
+  return null;
+}
 function fixtureState(r,beat){
   const bi=Math.floor(beat),n=bi>=0&&bi<P.beats?P.grid[r][bi]:null;
   let color=null,pct=100;
@@ -3061,6 +3127,7 @@ function fixtureState(r,beat){
     const px=pixelState(P.rows[r],n,beat,color,activePix(r,beat));
     st.pix=px;st.k=st.k*clamp(px.avg*1.6+px.max*.3,0,1);st.on=px.max>.02;
   }
+  if(st.on){const ae=activeEnv(r,beat);if(ae){const m=envValue(ae.env,(beat-ae.start)/(ae.env.span||1));st.k*=m;if(st.kBase!=null)st.kBase*=m}}
   return st;
 }
 
@@ -3083,10 +3150,15 @@ function fixPos(r){
   return[L.x,r.h,r.z];
 }
 function aimTarget(row,pan,tilt){
+  const F=fixPos(row),d=aimDir(row,pan,tilt);let t=24;
+  if(d[1]<-.002)t=Math.min(t,-F[1]/d[1]);
+  return[F[0]+d[0]*t,F[1]+d[1]*t,F[2]+d[2]*t];
+}
+/* How pan and tilt were read before 1.3: as a point on the stage floor. Only used to convert saved shows so lights keep pointing where they did. */
+function oldAimTarget(row,pan,tilt){
   const x=pan/10;
   if(row.pl==='floor')return[x,.5+(tilt+100)/200*8.5,2];
   if(tilt<=100)return[x,0,tilt>=0?5-tilt*.13:5-tilt*.05];
-  /* beyond 100 the beam lifts off the floor toward the audience; 200 is level, pointing straight out from the stage front */
   const F=fixPos(row),t=Math.min(1,(tilt-100)/100),d0=[x-F[0],-F[1],-8-F[2]],l0=Math.hypot(d0[0],d0[1],d0[2])||1;
   const u1=[pan/100*.6,0,-1],l1=Math.hypot(u1[0],u1[2]),m=[d0[0]/l0+(u1[0]/l1-d0[0]/l0)*t,d0[1]/l0*(1-t),d0[2]/l0+(u1[2]/l1-d0[2]/l0)*t],ml=Math.hypot(m[0],m[1],m[2])||1;
   return[F[0]+m[0]/ml*20,F[1]+m[1]/ml*20,F[2]+m[2]/ml*20];
@@ -3799,7 +3871,7 @@ function importJSON(text){
   try{
     const j=JSON.parse(text),p=j.project;
     if(!p||!Array.isArray(p.rows)||!Array.isArray(p.grid)||p.rows.length!==p.grid.length||!p.rows.every(r=>TYPES[r.type]))throw 0;
-    normRows(p.rows);migrateAim(p);closeFix();P=p;undoStack=[];
+    normRows(p.rows);migrateAim(p);migrateAimRel(p);closeFix();P=p;undoStack=[];
     const merge=(cur,inc)=>{(inc||[]).forEach(x=>{if(x&&x.name&&!cur.some(c=>c.name===x.name))cur.push(x)})};
     merge(nodePresets,j.nodePresets);merge(motionPresets,j.motionPresets);
     LS.set('lsc.nodePresets',nodePresets);LS.set('lsc.motionPresets',motionPresets);
@@ -3858,8 +3930,9 @@ function refreshFix(){
   setRange('#fxH',L.min,L.max,row.h,false,' m');
   $('#fxLim').textContent=`${L.name} allows ${L.min}–${L.max} m high.`;
   setRange('#fxPan',-100,100,row.aim.pan,false);
-  setRange('#fxTilt',-100,200,row.aim.tilt,false);
-  $('#fxTiltL').textContent=fl?'Tilt up':'Forward';
+  setRange('#fxTilt',-100,100,row.aim.tilt,false);
+  $('#fxPano').textContent=row.aim.pan+' ('+Math.round(row.aim.pan*AIMDEG)+'°)';$('#fxTilto').textContent=row.aim.tilt+' ('+Math.round(row.aim.tilt*AIMDEG)+'°)';
+  $('#fxTiltL').textContent='To audience';
   const pxT=!!PIX[row.type],strip=row.type==='strip';
   $('#fxPixSec').hidden=!pxT;$('#fxScaleSec').hidden=pxT;
   $('#fxSizeBox').hidden=!pxT||strip;$('#fxStripBox').hidden=!strip;$('#fxDiffRow').hidden=strip;
@@ -3880,10 +3953,10 @@ function refreshFix(){
     const sp=spreadOf(row),sf=softOf(row);
     $('#fxSpr').value=sp;$('#fxSpro').textContent=sp+'°';$('#fxSft').value=Math.round(sf*100);$('#fxSfto').textContent=Math.round(sf*100)+'%';
   }
-  const T=aimTarget(row,row.aim.pan,row.aim.tilt);
-  $('#fxAimInfo').textContent=fl?`Points ${T[1].toFixed(1)} m up, ${Math.abs(T[0]).toFixed(1)} m ${T[0]<0?'left':'right'} of centre.`
-    :T[1]>.3?`Aimed level out over the audience (${Math.round((Math.max(100,row.aim.tilt)-100))}% of the way up from the floor).`
-    :`Aim point: ${Math.abs(T[0]).toFixed(1)} m ${T[0]<0?'left':'right'} of centre, ${Math.abs(T[2]).toFixed(1)} m ${T[2]<0?'out in the audience':'onto the stage'}.`;
+  const T=aimTarget(row,row.aim.pan,row.aim.tilt),al=Math.round(row.aim.pan*AIMDEG),be=Math.round(row.aim.tilt*AIMDEG);
+  let info=`Pan ${al}° ${al<0?'toward stage left':al>0?'toward stage right':'(centre)'}, tilt ${be}° ${be<0?'toward the back':be>0?'toward the audience':'(upright)'}. At 0° and 0° it points straight ${fl?'up':'down'}, parallel to the stage's vertical.`;
+  if(!fl&&T[1]<.05)info+=` The beam lands ${Math.abs(T[0]).toFixed(1)} m ${T[0]<0?'left':'right'} of centre, ${Math.abs(T[2]).toFixed(1)} m ${T[2]<0?'out in the audience':'onto the stage'}.`;
+  $('#fxAimInfo').textContent=info;
   $('#fxAimNote').textContent=TYPES[row.type].mover?'Home position, used whenever no motion is active on this fixture.':'This light is stationary. Choose where it points; the stage shows a preview beam while this panel is open.';
 }
 function updateLabel(r){
@@ -3895,7 +3968,7 @@ $('#fxType').onchange=e=>{const r=P.rows[FX];r.type=e.target.value;if(r.type==='
 $('#fxPl').onchange=e=>{
   const r=P.rows[FX],pl=e.target.value,L=LIM[pl];r.pl=pl;r.h=clamp(r.h,L.min,L.max);
   r.z=isTruss(pl)?L.z:pl==='floor'?clamp(9,L.zmin,L.zmax):clamp(r.z>=L.zmin&&r.z<=L.zmax&&r.z<9?r.z:4,L.zmin,L.zmax);
-  r.x=XMAX[pl]?clamp(r.x,-XMAX[pl],XMAX[pl]):0;r.aim=defaultAim(pl,r.x,r.z,r.type);if(r.type==='strip')r.se=(pl==='left'||pl==='right')?90:0;refreshFix();save();
+  r.x=XMAX[pl]?clamp(r.x,-XMAX[pl],XMAX[pl]):0;r.aim=defaultAim(pl,r.x,r.z,r.type,r.h);r.am=2;if(r.type==='strip')r.se=(pl==='left'||pl==='right')?90:0;refreshFix();save();
 };
 [['#fxX',r=>r,'x'],['#fxZ',r=>r,'z'],['#fxH',r=>r,'h'],['#fxPan',r=>r.aim,'pan'],['#fxTilt',r=>r.aim,'tilt']].forEach(([sel,obj,k])=>{
   $(sel).oninput=e=>{
@@ -3910,7 +3983,8 @@ $('#fxDiff').onchange=e=>{P.rows[FX].diff=e.target.value;save()};
 [['#fxNx','nx'],['#fxNy','ny'],['#fxAng','ang']].forEach(([sel,k])=>{$(sel).oninput=e=>{P.rows[FX][k]=+e.target.value;refreshFix();save()}});
 $('#fxSpr').oninput=e=>{P.rows[FX].spread=+e.target.value;refreshFix();save()};
 $('#fxSft').oninput=e=>{P.rows[FX].soft=+e.target.value/100;refreshFix();save()};
-$('#fxReset').onclick=()=>{const r=P.rows[FX];r.aim=defaultAim(r.pl,r.x,r.z,r.type);delete r.spread;delete r.soft;refreshFix();save()};
+$('#fxReset').onclick=()=>{const r=P.rows[FX];r.aim=defaultAim(r.pl,r.x,r.z,r.type,r.h);delete r.spread;delete r.soft;refreshFix();save()};
+$('#fxZero').onclick=()=>{P.rows[FX].aim={pan:0,tilt:0};refreshFix();save()};
 $('#fxMirror').onclick=()=>{
   const r=P.rows[FX],c=clone(r);
   c.x=-r.x;if(r.pl==='left')c.pl='right';else if(r.pl==='right')c.pl='left';
@@ -3975,7 +4049,7 @@ function refreshEd(){
     drawPath(m);
   }
   $('#mSave').disabled=!m;
-  refreshPix();
+  refreshPix();refreshEnv();
 }
 $('#edColor').oninput=e=>{setBrushColor(e.target.value);edSetColor(e.target.value)};
 $('#edPct').oninput=e=>{curPct=+e.target.value;setNodePct(edNode(),curPct);paintCell(E.r,E.b);$('#edPctV').textContent=curPct+'%';
@@ -4011,6 +4085,33 @@ $('#mBox').addEventListener('input',e=>{
   m[k]=el.type==='checkbox'?el.checked:el.tagName==='SELECT'?el.value:+el.value;
   if(k==='type'&&m.type!=='static'&&!m.sx&&!m.sy){m.sx=60;m.sy=40}
   paintAfter(E.r,E.b);refreshEd();save();
+});
+/* brightness envelope editor */
+const beatsTxt0=v=>v+' beat'+(+v===1?'':'s');
+function drawEnvPrev(e){
+  const c=$('#envPrev'),x=c.getContext('2d'),W=c.width,H=c.height;
+  x.clearRect(0,0,W,H);x.strokeStyle='#242a38';x.lineWidth=1;x.strokeRect(.5,.5,W-1,H-1);
+  x.strokeStyle='#ffd58a';x.lineWidth=2;x.beginPath();
+  for(let i=0;i<=240;i++){const u=Math.min(.9999,i/240),y=H-4-envValue(e,u)*(H-8);i?x.lineTo(4+i/240*(W-8),y):x.moveTo(4,y)}
+  x.stroke();
+}
+function refreshEnv(){
+  const n=edNode(),e=n.env;$('#envNone').hidden=!!e;$('#envBox').hidden=!e;if(!e)return;
+  $('#envShape').innerHTML=ENV_SHAPES.map(([k,l])=>`<option value="${k}"${e.shape===k?' selected':''}>${l}</option>`).join('');
+  const sv=(sel,val,txt)=>{$(sel).value=val;$(sel+'o').textContent=txt};
+  sv('#envSpan',e.span||1,beatsTxt0(e.span||1));sv('#envCyc',e.cycles||1,(e.cycles||1)+'×');sv('#envMin',e.min||0,(e.min||0)+'%');
+  const sp=e.span||1,cy=e.cycles||1;
+  $('#envHint').textContent=`Lasts ${beatsTxt0(sp)}, ${cy===1?'once':cy+' cycles of '+(+(sp/cy).toFixed(3))+' beats each'}.`+(sp>1?` Colour the following ${Math.ceil(sp)-1} node(s) to carry it across them; each keeps its own colour.`:'');
+  drawEnvPrev(e);
+}
+const ensureEnv=n=>n.env||(n.env={shape:'out',span:1,cycles:1,min:0});
+function envChanged(keep){paintAfter(E.r,E.b);if(!keep)refreshEd();else{drawEnvPrev(edNode().env)}save()}
+$('#envAdd').onclick=()=>{ensureEnv(edNode());envChanged()};
+$('#envRemove').onclick=()=>{edNode().env=null;envChanged()};
+$('#envShape').onchange=e=>{ensureEnv(edNode()).shape=e.target.value;envChanged()};
+[['#envSpan','span',1,beatsTxt0],['#envCyc','cycles',1,v=>v+'×'],['#envMin','min',1,v=>v+'%']].forEach(([sel,k,m,fmt])=>{
+  $(sel).oninput=e=>{const env=ensureEnv(edNode());env[k]=+e.target.value*m;$(sel+'o').textContent=fmt(e.target.value);
+    $('#envHint').textContent=`Lasts ${beatsTxt0(env.span||1)}, ${(env.cycles||1)===1?'once':env.cycles+' cycles of '+(+((env.span||1)/env.cycles).toFixed(3))+' beats each'}.`;envChanged(true)};
 });
 /* LED pixel editor */
 let pxTimer=0;
@@ -4051,7 +4152,8 @@ function refreshPix(){
   const sv=(sel,val,txt)=>{$(sel).value=val;$(sel+'o').textContent=txt};
   sv('#pxSoft',Math.round(p.soft*100),Math.round(p.soft*100)+'%');sv('#pxTail',Math.round((p.tail==null?.4:p.tail)*100),Math.round((p.tail==null?.4:p.tail)*100)+'%');
   sv('#pxBase',Math.round(p.base*100),Math.round(p.base*100)+'%');sv('#pxCrv',p.crv||0,(p.crv>0?'+':'')+(p.crv||0));
-  sv('#pxLen',p.len||1,beatsTxt(p.len||1));sv('#pxSpan',p.span||1,beatsTxt(p.span||1));sv('#pxPhase',Math.round((p.phase||0)*100),Math.round((p.phase||0)*100)+'%');
+  const cyc=clamp(Math.round((p.span||1)/(p.len||1)*4)/4,.25,32);
+  sv('#pxLen',cyc,cyc+'×');sv('#pxSpan',p.span||1,beatsTxt(p.span||1));sv('#pxPhase',Math.round((p.phase||0)*100),Math.round((p.phase||0)*100)+'%');
   $('#pxDirMode').value=p.world?'world':'local';$('#pxRev').checked=!!p.rev;sv('#pxDir',p.dir||0,(p.dir||0)+'°');
   $('#pxTailRow').hidden=!(p.pat==='comet'||p.pat==='scanner');
   $('#pxMirror').checked=!!p.mirror;$('#pxGrad').checked=!!p.c2;$('#pxC2').value=p.c2||'#ff2ad4';
@@ -4071,9 +4173,11 @@ function pxChanged(keep){const n=edNode();tidyPix(n);paintAfter(E.r,E.b);if(!kee
 const pxCur=()=>{const p=ensurePix(edNode()),cu=normCustom(p,pixDims(P.rows[E.r]));return cu};
 $('#pxPats').onclick=e=>{const b=e.target.closest('button');if(!b)return;ensurePix(edNode()).pat=b.dataset.p;pxChanged()};
 [['#pxSoft','soft',.01,v=>v+'%'],['#pxTail','tail',.01,v=>v+'%'],['#pxBase','base',.01,v=>v+'%'],['#pxCrv','crv',1,v=>(v>0?'+':'')+v],
- ['#pxLen','len',1,beatsTxt],['#pxSpan','span',1,beatsTxt],['#pxPhase','phase',.01,v=>v+'%'],['#pxDir','dir',1,v=>v+'°']].forEach(([sel,k,m,fmt])=>{
+ ['#pxPhase','phase',.01,v=>v+'%'],['#pxDir','dir',1,v=>v+'°']].forEach(([sel,k,m,fmt])=>{
   $(sel).oninput=e=>{ensurePix(edNode())[k]=+e.target.value*m;$(sel+'o').textContent=fmt(e.target.value);pxChanged(true)};
 });
+$('#pxLen').oninput=e=>{const p=ensurePix(edNode()),cyc=+e.target.value;p.len=(p.span||1)/cyc;$('#pxLeno').textContent=cyc+'×';pxChanged(true)};
+$('#pxSpan').oninput=e=>{const p=ensurePix(edNode()),cyc=(p.span||1)/(p.len||1),sp=+e.target.value;p.span=sp;p.len=sp/cyc;$('#pxSpano').textContent=beatsTxt(sp);pxChanged(true)};
 $('#pxSeg').onchange=e=>{const p=ensurePix(edNode());p.seg=+e.target.value;p.len=p.seg;p.span=p.seg;pxChanged()};
 $('#pxDirMode').onchange=e=>{ensurePix(edNode()).world=e.target.value==='world';pxChanged()};
 $('#pxRev').onchange=e=>{ensurePix(edNode()).rev=e.target.checked;pxChanged()};
@@ -4097,16 +4201,15 @@ $('#pxInv').onclick=()=>{const cu=pxCur(),f=cu.frames[cu.cur];for(let i=0;i<f.le
 function drawPath(m){
   const c=$('#mPath'),x=c.getContext('2d'),W=c.width,H=c.height;
   x.clearRect(0,0,W,H);x.strokeStyle='#242a38';x.lineWidth=1;
-  x.strokeRect(.5,.5,W-1,H-1);x.beginPath();x.moveTo(W/2,0);x.lineTo(W/2,H);x.moveTo(0,H-6-(100/300)*(H-12));x.lineTo(W,H-6-(100/300)*(H-12));x.stroke();
-  x.setLineDash([3,3]);x.beginPath();x.moveTo(0,H-6-(200/300)*(H-12));x.lineTo(W,H-6-(200/300)*(H-12));x.stroke();x.setLineDash([]);
-  const pt=u=>{const p=motionPos(m,u);return[W/2+p.pan/100*(W/2-6),H-6-(p.tilt+100)/300*(H-12)]};
+  x.strokeRect(.5,.5,W-1,H-1);x.beginPath();x.moveTo(W/2,0);x.lineTo(W/2,H);x.moveTo(0,H/2);x.lineTo(W,H/2);x.stroke();
+  const pt=u=>{const p=motionPos(m,u);return[W/2+p.pan/100*(W/2-6),H/2-p.tilt/100*(H/2-6)]};
   x.strokeStyle='#6aa8ff';x.lineWidth=2;x.beginPath();
   for(let i=0;i<=160;i++){const[p,q]=pt(i/160);i?x.lineTo(p,q):x.moveTo(p,q)}
   x.stroke();
   const[sx,sy]=pt(0),[ex,ey]=pt(1);
   x.fillStyle='#3dff6a';x.beginPath();x.arc(sx,sy,4,0,7);x.fill();
   x.fillStyle='#ff5f5f';x.beginPath();x.arc(ex,ey,4,0,7);x.fill();
-  x.fillStyle='#8b94a8';x.font='10px system-ui';x.fillText('pan →',W-38,H-4);x.fillText('level at audience',3,11);x.fillText('floor',3,H-4);
+  x.fillStyle='#8b94a8';x.font='10px system-ui';x.fillText('pan →',W-38,H-4);x.fillText('↑ toward audience',3,11);x.fillText('centre = straight down',3,H-4);
 }
 
 /* presets in editor */
@@ -4118,13 +4221,13 @@ function uniqueName(name,list){return name}
 $('#cSave').onclick=()=>{
   const name=$('#cName').value.trim();if(!name)return $('#cName').focus();
   if(BUILTIN_NODE.some(p=>p.name===name))return toast('That name is used by a built-in preset.');
-  const n=edNode(),cfg=clone({color:n.color,pct:n.pct,div:n.div,subs:n.subs,pix:n.pix||null});
+  const n=edNode(),cfg=clone({color:n.color,pct:n.pct,div:n.div,subs:n.subs,pix:n.pix||null,env:n.env||null});
   nodePresets=nodePresets.filter(p=>p.name!==name);nodePresets.push({name,cfg});LS.set('lsc.nodePresets',nodePresets);
   $('#cName').value='';syncBrush();refreshEdPresets();$('#cSel').value=name;
 };
 $('#cLoad').onclick=()=>{
   const p=allNodePresets().find(p=>p.name===$('#cSel').value);if(!p)return;
-  const n=edNode(),c=clone(p.cfg);n.color=c.color;n.pct=c.pct;n.div=c.div;n.subs=c.subs;n.pix=c.pix||null;edChanged();
+  const n=edNode(),c=clone(p.cfg);n.color=c.color;n.pct=c.pct;n.div=c.div;n.subs=c.subs;n.pix=c.pix||null;n.env=c.env||null;edChanged();
 };
 $('#cDel').onclick=()=>{
   const name=$('#cSel').value;if(BUILTIN_NODE.some(p=>p.name===name))return toast('Built-in presets can’t be deleted.');
@@ -4405,9 +4508,9 @@ $('#songClose').onclick=()=>songDlg.close();
 CW=+$('#zoom').value;
 syncHeader();syncBrush();renderGrid();spUI();spHandleRedirect();
 requestAnimationFrame(frame);
-const APP_VERSION='1.2.1';
+const APP_VERSION='1.3.0';
 $('#verLine').textContent='Lightshow Choreographer v'+APP_VERSION;
-window.__app={get P(){return P},barNoOf:b=>barNo(b),sizeOf,pixCol,hslHex,hexMix,beatToT:b=>beatToT(b),seek:b=>seek(b),audio:()=>audioEl,get win(){return[WS,WE]},get feat(){return feat},fixtureState,pixelState,aimTarget,renderVideo:(o,onProg)=>renderVideo(o,{cancelled:false},onProg||(()=>{})),
+window.__app={get P(){return P},envValue,activeEnv,aimDir,barNoOf:b=>barNo(b),sizeOf,pixCol,hslHex,hexMix,beatToT:b=>beatToT(b),seek:b=>seek(b),audio:()=>audioEl,get win(){return[WS,WE]},get feat(){return feat},fixtureState,pixelState,aimTarget,renderVideo:(o,onProg)=>renderVideo(o,{cancelled:false},onProg||(()=>{})),
   frameURL:(beat,w,h,fx)=>{const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d'),sc=makeScene();
     renderScene(x,sc,w,h,beat,0,{d:1,clean:true,nr:12,boost:1.5,rays:13,preview:-1,blend:'screen',fog:true,flare:true,stripRes:260,stripWash:6});if(fx)postFX(x,w,h,sc,3);return c.toDataURL('image/png')}};
 })();
