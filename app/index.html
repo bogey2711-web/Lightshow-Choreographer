@@ -3598,12 +3598,22 @@ function stripLight(L,sc,row,st,F,T,o){
     const g=coneGeom(sc,S,Ti,60,1,o.nr,true);if(g)paintCone(L,g,colAt(u),clamp(lv,0,1)*k0*1.4/ns,o.boost);
   }
 }
-function drawFixture(ctx,t,fx,fy,sc,st,ang,mount,sel,flash,row,ps){
+/* How the lamp looks from the audience: fv is how much it points at the camera (1 = straight at the audience, -1 = straight away).
+   Side-on it is the profile view. As it turns toward the audience its body shortens and the lens face opens into a full disc with a bezel;
+   turned away, you see its back panel and vents instead. */
+const BACKX={par:-13,moving:-11,ellip:-17,fresnel:-12,laser:-9},BODYR={par:8,moving:6.5,ellip:6.5,fresnel:9,laser:6};
+function drawFixture(ctx,t,fx,fy,sc,st,ang,mount,sel,flash,row,ps,fv){
   sc=sc*(row&&row.fsc||1);
+  const FV=Math.abs(fv||0)>.22?clamp(fv,-1,1):0,SX=Math.sqrt(Math.max(.1,1-FV*FV));
   const on=st.on,col=st.color,k=st.k;
   ctx.save();ctx.translate(fx,fy);ctx.scale(sc,sc);ctx.lineCap='round';ctx.lineJoin='round';
   const md=mount==='bottom'?[0,1]:mount==='left'?[-1,0]:mount==='right'?[1,0]:[0,-1],nv=[-md[1],md[0]];
   const lens=(x,rx,ry)=>{
+    if(FV>0){ /* facing the audience: bezel ring and a lens that opens toward a full disc */
+      const R=ry*1.28,fr=FV/SX;
+      ctx.beginPath();ctx.ellipse(x,0,Math.max(rx*1.5,R*fr),R,0,0,7);ctx.fillStyle='#10131b';ctx.fill();ctx.strokeStyle='#6a7494';ctx.lineWidth=1;ctx.stroke();
+      rx=Math.max(rx,ry*fr);
+    }
     ctx.beginPath();ctx.ellipse(x,0,rx,ry,0,0,7);
     const g=ctx.createRadialGradient(x,0,0,x,0,Math.max(rx,ry));
     if(on){g.addColorStop(0,'#ffffff');g.addColorStop(.5,rgba(col,1));g.addColorStop(1,rgba(col,.55))}else{g.addColorStop(0,'#40495c');g.addColorStop(1,'#0e1118')}
@@ -3640,7 +3650,7 @@ function drawFixture(ctx,t,fx,fy,sc,st,ang,mount,sel,flash,row,ps){
       ctx.fillStyle='#262c3b';ctx.save();ctx.translate(md[0]*15,md[1]*15);ctx.rotate(Math.atan2(nv[1],nv[0]));ctx.fillRect(-11,-3,22,6);ctx.restore();
       ctx.fillStyle='#5b6584';ctx.beginPath();ctx.arc(0,0,2.4,0,7);ctx.fill();
     }else hang();
-    ctx.rotate(ang);
+    ctx.rotate(ang);if(FV)ctx.scale(SX,1);
     if(t==='par'){
       ctx.fillStyle=housing(ctx,-8,8);rrect(ctx,-13,-8,22,16,3);ctx.fill();ctx.strokeStyle='#5a6482';ctx.lineWidth=.8;ctx.stroke();
       ctx.fillStyle='#13161e';rrect(ctx,-17,-6,5,12,2);ctx.fill();
@@ -3668,8 +3678,15 @@ function drawFixture(ctx,t,fx,fy,sc,st,ang,mount,sel,flash,row,ps){
       ctx.fillStyle='#07080c';ctx.beginPath();ctx.arc(7,0,2.6,0,7);ctx.fill();
       ctx.fillStyle=on?'#ffffff':'#2a3040';ctx.beginPath();ctx.arc(7,0,1.2,0,7);ctx.fill();lx=7;
     }
+    if(FV<0&&BACKX[t]!=null){ /* seen from behind: back panel with cooling vents and a cable socket */
+      const bx=BACKX[t],R=BODYR[t],fr=-FV/SX;
+      ctx.beginPath();ctx.ellipse(bx,0,Math.max(2,R*fr),R,0,0,7);ctx.fillStyle=housing(ctx,-R,R);ctx.fill();ctx.strokeStyle='#5a6482';ctx.lineWidth=.9;ctx.stroke();
+      ctx.strokeStyle='#0b0d12';ctx.lineWidth=.8;for(const y of [-.45,-.15,.15,.45]){ctx.beginPath();ctx.moveTo(bx-R*fr*.5,y*R);ctx.lineTo(bx+R*fr*.5,y*R);ctx.stroke()}
+      ctx.fillStyle='#1a1e29';ctx.beginPath();ctx.ellipse(bx,R*.62,Math.max(1,R*fr*.22),R*.16,0,0,7);ctx.fill();
+    }
+    if(FV)ctx.scale(1/SX,1);
     ctx.rotate(-ang);
-    if(on){ctx.globalCompositeOperation='lighter';glowDot(ctx,Math.cos(ang)*lx,Math.sin(ang)*lx,t==='laser'?16:26*(.6+.5*k),col,(t==='laser'?.7:.55)*k)}
+    if(on){const gf=FV>0?1+FV*.9:FV<0?1+FV*.45:1;ctx.globalCompositeOperation='lighter';glowDot(ctx,Math.cos(ang)*lx*SX,Math.sin(ang)*lx*SX,(t==='laser'?16:26*(.6+.5*k))*gf,col,Math.min(1,(t==='laser'?.7:.55)*k*(FV>0?1+FV*.5:1)))}
   }
   if(sel){ctx.globalCompositeOperation='source-over';ctx.strokeStyle='#6aa8ff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,24,0,7);ctx.stroke()}
   ctx.restore();
@@ -3747,7 +3764,7 @@ function renderScene(ctx,sc,W,H,beat,tMs,o){
     if(row.type==='strip'){if(i===o.preview){const q=proj(F[0],F[1],F[2]);ctx.strokeStyle='#6aa8ff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(q[0],q[1],14,0,7);ctx.stroke()}return}
     const p=proj(F[0],F[1],F[2]),d=[T[0]-F[0],T[1]-F[1],T[2]-F[2]],l=Math.hypot(d[0],d[1],d[2])||1;
     const q=proj(F[0]+d[0]/l*3,F[1]+d[1]/l*3,F[2]+d[2]/l*3),mount=isTruss(row.pl)?'top':row.pl==='floor'?'bottom':row.pl;
-    drawFixture(ctx,row.type,p[0],p[1],clamp(CAM.K*p[2]/50,.5,1.5),st,Math.atan2(q[1]-p[1],q[0]-p[0]),mount,i===o.preview,flash,row,p[2]);
+    drawFixture(ctx,row.type,p[0],p[1],clamp(CAM.K*p[2]/50,.5,1.5),st,Math.atan2(q[1]-p[1],q[0]-p[0]),mount,i===o.preview,flash,row,p[2],-d[2]/l);
   });
   if(o.flare){
     ctx.globalCompositeOperation='screen';
@@ -4738,7 +4755,7 @@ $('#songClose').onclick=()=>songDlg.close();
 CW=+$('#zoom').value;
 syncHeader();syncBrush();renderGrid();spUI();spHandleRedirect();
 requestAnimationFrame(frame);
-const APP_VERSION='1.6.0';
+const APP_VERSION='1.7.0';
 $('#verLine').textContent='Lightshow Choreographer v'+APP_VERSION;
 /* ---------- set / playlist ---------- */
 var SET=(()=>{const j=LS.get('lsc.set',null);return j&&Array.isArray(j.songs)?{name:j.name||'',auto:j.auto!==false,songs:j.songs,cur:Math.min(j.cur|0,j.songs.length-1)}:{name:'',auto:true,songs:[],cur:-1}})();
@@ -4922,7 +4939,7 @@ $('#setAuto').onchange=e=>{SET.auto=e.target.checked;setPersist()};
 $('#setPlay').onclick=async()=>{if(!SET.songs.length)return toast('Add some songs first.');$('#setDlg').close();await setOpen(0);play()};
 $('#setPrev').onclick=()=>setOpen(SET.cur-1);$('#setNext').onclick=()=>setOpen(SET.cur+1);
 setSync();
-window.__app={get P(){return P},PAT_LIST,AXIS_PATS,SYM_PATS,STATIC_PATS,envValue,activeEnv,aimDir,barNoOf:b=>barNo(b),sizeOf,pixCol,hslHex,hexMix,beatToT:b=>beatToT(b),seek:b=>seek(b),audio:()=>audioEl,get win(){return[WS,WE]},get feat(){return feat},fixtureState,pixelState,aimTarget,renderVideo:(o,onProg)=>renderVideo(o,{cancelled:false},onProg||(()=>{})),
+window.__app={drawFixture,get P(){return P},PAT_LIST,AXIS_PATS,SYM_PATS,STATIC_PATS,envValue,activeEnv,aimDir,barNoOf:b=>barNo(b),sizeOf,pixCol,hslHex,hexMix,beatToT:b=>beatToT(b),seek:b=>seek(b),audio:()=>audioEl,get win(){return[WS,WE]},get feat(){return feat},fixtureState,pixelState,aimTarget,renderVideo:(o,onProg)=>renderVideo(o,{cancelled:false},onProg||(()=>{})),
   frameURL:(beat,w,h,fx)=>{const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d'),sc=makeScene();
     renderScene(x,sc,w,h,beat,0,{d:1,clean:true,nr:12,boost:1.5,rays:13,preview:-1,blend:'screen',fog:true,flare:true,stripRes:260,stripWash:6});if(fx)postFX(x,w,h,sc,3);return c.toDataURL('image/png')}};
 })();
