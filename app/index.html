@@ -4792,7 +4792,7 @@ $('#songClose').onclick=()=>songDlg.close();
 CW=+$('#zoom').value;
 syncHeader();syncBrush();renderGrid();spUI();spHandleRedirect();
 requestAnimationFrame(frame);
-const APP_VERSION='1.7.1';
+const APP_VERSION='1.7.2';
 $('#verLine').textContent='Lightshow Choreographer v'+APP_VERSION;
 /* ---------- set / playlist ---------- */
 var SET=(()=>{const j=LS.get('lsc.set',null);return j&&Array.isArray(j.songs)?{name:j.name||'',auto:j.auto!==false,songs:j.songs,cur:Math.min(j.cur|0,j.songs.length-1)}:{name:'',auto:true,songs:[],cur:-1}})();
@@ -4928,18 +4928,30 @@ $('#plPaste').onclick=async()=>{
   const n=await addSpotifyTracks(tracks);$('#plText').value='';
   $('#plStatus').textContent=`Added ${n} song${n===1?'':'s'}. Add the audio files next and they’ll be matched by title.`;
 };
+const spLink=p=>p&&p.song?(p.song.url||(p.song.id?'https://open.spotify.com/track/'+p.song.id:'')):'';
+async function copyText(t){
+  try{await navigator.clipboard.writeText(t);return true}catch{}
+  try{const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;opacity:0';document.body.appendChild(a);a.select();const ok=document.execCommand('copy');a.remove();if(ok)return true}catch{}
+  return false;
+}
 function setRender(){
   const L=$('#setList');$('#setName').value=SET.name;$('#setAuto').checked=SET.auto;
   if(!SET.songs.length){L.innerHTML='<div class="note">No songs yet. Add several audio files to make a set.</div>';return}
   L.innerHTML=SET.songs.map((s,i)=>{
     const p=i===SET.cur?P:s.project,lit=Object.keys(p.grid.reduce((a,g)=>Object.assign(a,g),{})).length>0,has=!!setFiles[s.id];
-    return `<div class="setrow${i===SET.cur?' on':''}" draggable="true" data-i="${i}" style="display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:${i===SET.cur?'#1b2740':'var(--panel2)'};cursor:grab"><b style="width:22px;color:var(--muted)">${i+1}</b><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(s.title)}</span><small>${Math.round(p.bpm)} BPM · ${p.beats} beats${lit?'':' · not lit yet'}</small>${has?'':`<button data-link="${i}">Link audio</button>`}<button data-open="${i}">${i===SET.cur?'Open':'Edit'}</button><button data-del="${i}" title="Remove from the set">×</button></div>`;
+    return `<div class="setrow${i===SET.cur?' on':''}" draggable="true" data-i="${i}" style="display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:${i===SET.cur?'#1b2740':'var(--panel2)'};cursor:grab"><b style="width:22px;color:var(--muted)">${i+1}</b><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(s.title)}</span><small>${Math.round(p.bpm)} BPM · ${p.beats} beats${lit?'':' · not lit yet'}</small>${spLink(p)?`<button data-copy="${i}" title="Copy this song’s Spotify link">🔗 Copy link</button>`:''}${has?'':`<button data-link="${i}">Link audio</button>`}<button data-open="${i}">${i===SET.cur?'Open':'Edit'}</button><button data-del="${i}" title="Remove from the set">×</button></div>`;
   }).join('');
 }
 let linkIdx=-1;const linkIn=document.createElement('input');linkIn.type='file';linkIn.accept='audio/*';linkIn.hidden=true;document.body.appendChild(linkIn);
 linkIn.onchange=async()=>{const f=linkIn.files[0],s=SET.songs[linkIdx];linkIn.value='';if(!f||!s)return;setFiles[s.id]=f;s.fileName=f.name;if(linkIdx===SET.cur){await useAudioFile(f)}setRender();setPersist()};
 $('#setList').addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.copy!=null){
+    const i=+b.dataset.copy,u=spLink(i===SET.cur?P:SET.songs[i].project);
+    if(await copyText(u)){const o=b.textContent;b.textContent='✔ Copied';setTimeout(()=>{b.textContent=o},1500)}
+    else toast('Could not copy automatically. The link is: '+u);
+    return;
+  }
   if(b.dataset.link!=null){linkIdx=+b.dataset.link;linkIn.click();return}
   if(b.dataset.open!=null){await setOpen(+b.dataset.open);$('#setDlg').close();return}
   if(b.dataset.del!=null){
