@@ -132,6 +132,7 @@ dialog::backdrop{background:#000a}
 <div id="app">
 <header>
   <div class="brand">◐ Lightshow <b>Choreographer</b></div>
+  <button id="setBtn" title="Build a set: a playlist of songs, each with its own lighting show">☰ Set <span id="setCnt"></span></button><button id="setPrev" title="Previous song" hidden>◀</button><button id="setNext" title="Next song" hidden>▶</button>
   <button id="songBtn" title="Find a song on Spotify">♫ <span id="songTxt">Choose a song…</span></button>
   <label>BPM <input id="bpm" type="number" min="30" max="300" step="0.1"></label>
   <button id="tap" title="Tap along to set the tempo">Tap</button>
@@ -385,6 +386,7 @@ dialog::backdrop{background:#000a}
     <div class="line">Quality <select id="rndRes"><option value="960x540">Draft 960×540</option><option value="1280x720" selected>Standard 1280×720</option><option value="1920x1080">High 1920×1080</option></select>
       Frame rate <select id="rndFps"><option value="24">24</option><option value="30" selected>30</option></select></div>
     <div class="line">From beat <input id="rndFrom" type="number" min="1"> to <input id="rndTo" type="number" min="1"> <button id="rndAll">Whole show</button></div>
+    <label id="rndSetRow" hidden style="display:block;margin-top:6px"><input type="checkbox" id="rndSet"> Render every song in the set, one MP4 per song (uses the settings above, each whole song)</label>
     <div class="line"><label><input type="checkbox" id="rndBlur" checked> Motion blur</label><label><input type="checkbox" id="rndAudio" checked> Include audio</label></div>
     <div class="note" id="rndEst"></div>
     <div class="note" id="rndAudioInfo"></div>
@@ -421,6 +423,13 @@ dialog::backdrop{background:#000a}
 
 <div id="toast" hidden></div>
 <dialog id="askDlg" style="width:min(420px,92vw)"><div class="edbody" style="padding:16px"><p id="askMsg" style="margin:0 0 14px"></p><div class="line" style="justify-content:flex-end"><button id="askNo">Cancel</button><button id="askYes" class="primary">OK</button></div></div></dialog>
+<dialog id="setDlg"><div class="edhead"><h2>Set / playlist</h2><button id="setClose">✕</button></div><div class="edbody">
+  <p class="note">Build a full set: each song keeps its own lighting show, tempo and beat grid, and shares your current stage setup. Add songs, drag them into order, click one to edit it, or press Play set to run them back to back.</p>
+  <div class="line"><input id="setName" placeholder="Set name" style="flex:1"><button id="setAdd" class="primary">+ Add songs…</button><input id="setFiles" type="file" accept="audio/*" multiple hidden></div>
+  <div id="setList" style="margin:10px 0;display:flex;flex-direction:column;gap:4px"></div>
+  <div class="line"><button id="setPlay" class="primary">▶ Play set from the start</button><label><input type="checkbox" id="setAuto" checked> Continue to the next song automatically</label></div>
+  <small>Audio files can’t be kept between sessions. After reopening the app, use “Link audio” on a song (or Add songs with the same files and they’re matched by name).</small>
+</div></dialog>
 <dialog id="xferDlg"><div class="edhead"><h2>Save or load a show</h2><button id="xferClose">✕</button></div><div class="edbody"><p class="note">Copy the text below and keep it somewhere safe to save your show. To load one, paste it into the box and press Load.</p><textarea id="xferTxt" spellcheck="false"></textarea><div class="line"><button id="xferCopy">Copy</button><button id="xferLoad" class="primary">Load pasted show</button><button id="xferFile">Choose a file…</button></div></div></dialog>
 <script>
 /* mp4-muxer 5.2.2 (c) Vanilagy, MIT license */
@@ -2649,7 +2658,7 @@ const allMotionPresets=()=>[...BUILTIN_MOTION.map(p=>({...p,builtin:true})),...m
 
 let saveT=0;
 let saveWarned=false;
-function save(){clearTimeout(saveT);saveT=setTimeout(()=>{if(!LS.set('lsc.project',P)&&!saveWarned){saveWarned=true;toast('Autosave is full because this show is very large. Use Export in the top bar to keep a copy of your work.')}},250)}
+function save(){if(SET&&SET.songs.length)setPersist();clearTimeout(saveT);saveT=setTimeout(()=>{if(!LS.set('lsc.project',P)&&!saveWarned){saveWarned=true;toast('Autosave is full because this show is very large. Use Export in the top bar to keep a copy of your work.')}},250)}
 
 const MAXB=20000;
 /* The grid has P.lead columns before beat 1, so audio before the first beat is reachable. Column c is at audio time (c - lead) * 60/bpm + offset. */
@@ -3938,7 +3947,7 @@ function runDetect(auto){
   },30);
 }
 async function loadPeaks(file){
-  peaks=null;
+  peaks=null;const myP=P;
   try{
     const AC=window.AudioContext||window.webkitAudioContext,ac=new AC();
     const ab=await ac.decodeAudioData(await file.arrayBuffer());ac.close();
@@ -3955,6 +3964,7 @@ async function loadPeaks(file){
     if(mx>0)for(let i=0;i<n;i++)out[i]/=mx;
     peakLv=[out];
     while(peakLv[peakLv.length-1].length>2){const p=peakLv[peakLv.length-1],q=new Float32Array(p.length>>1);for(let i=0;i<q.length;i++)q[i]=Math.max(p[2*i],p[2*i+1]);peakLv.push(q)}
+    if(P!==myP)return; /* the show was switched while this decoded */
     peaks=out;peakDur=ab.duration;audioBuf=ab;
     featP=analyseFeatures(ab).catch(()=>{feat=null});
     analysis=buildOnsets(ab);
@@ -3970,7 +3980,7 @@ function frame(){
     playBeat=(performance.now()-startT)/beatMs();
     if(playBeat>=P.beats){
       if($('#loop').checked){playBeat=0;startT=performance.now();lastInt=-1;audioSeek()}
-      else{playBeat=P.beats;pause()}
+      else{playBeat=P.beats;pause();if(setAdvance&&SET&&SET.auto)setAdvance()}
     }
     if(audioEl&&audioEl.paused&&!audioEl.ended){const ta=beatToT(playBeat);if(ta>=0&&ta<audioEl.duration){audioEl.currentTime=ta;audioEl.play().catch(()=>{})}}
     const bi=Math.floor(playBeat);
@@ -4025,13 +4035,20 @@ $('#tap').onclick=()=>{
 };
 $('#zoom').oninput=e=>{CW=+e.target.value;document.documentElement.style.setProperty('--cw',CW+'px');grid.style.width=(LABEL_W+P.beats*CW)+'px';drawSel();ensureWindow(true)};
 $('#audioBtn').onclick=()=>$('#audioFile').click();
-$('#audioFile').onchange=e=>{
-  const f=e.target.files[0];if(!f)return;
+let curAudioFile=null;
+function useAudioFile(f){
+  curAudioFile=f;
   if(audioEl){audioEl.pause();URL.revokeObjectURL(audioEl.src)}
   audioEl=new Audio(URL.createObjectURL(f));$('#audioBtn').textContent='♪ '+f.name.slice(0,18);
-  loadPeaks(f);
+  const p=loadPeaks(f);
   if(playing){audioSeek();audioEl.play().catch(()=>{})}
-};
+  return p;
+}
+function clearAudio(){
+  curAudioFile=null;if(audioEl){audioEl.pause();URL.revokeObjectURL(audioEl.src)}
+  audioEl=null;peaks=null;peakLv=[];audioBuf=null;peakDur=0;analysis=null;feat=null;featP=null;$('#audioBtn').textContent='♪ Audio file';
+}
+$('#audioFile').onchange=e=>{const f=e.target.files[0];if(f)useAudioFile(f)};
 $('#undo').onclick=undo;
 const xfer=$('#xferDlg');
 $('#export').onclick=()=>{$('#xferTxt').value=JSON.stringify({project:P,nodePresets,motionPresets});xfer.showModal();$('#xferTxt').select()};
@@ -4452,7 +4469,7 @@ function rndEstimate(){
 }
 ['#rndRes','#rndFps','#rndFrom','#rndTo','#rndBlur','#rndAudio'].forEach(q=>$(q).addEventListener('input',rndEstimate));
 $('#rndAll').onclick=()=>{$('#rndFrom').value=1;$('#rndTo').value=P.beats;rndEstimate()};
-$('#render').onclick=()=>{pause();$('#rndFrom').value=1;$('#rndTo').value=P.beats;$('#rndAudio').checked=!!audioBuf;rndEstimate();$('#rndStatus').textContent='';$('#rndBar').style.width='0';rndDlg.showModal()};
+$('#render').onclick=()=>{pause();$('#rndSetRow').hidden=SET.songs.length<2;$('#rndFrom').value=1;$('#rndTo').value=P.beats;$('#rndAudio').checked=!!audioBuf;rndEstimate();$('#rndStatus').textContent='';$('#rndBar').style.width='0';rndDlg.showModal()};
 $('#rndClose').onclick=()=>{if(rndRun)rndRun.cancelled=true;rndDlg.close()};
 $('#rndCancel').onclick=()=>{if(rndRun)rndRun.cancelled=true};
 async function pickVideoCodec(w,h,fps,bitrate){
@@ -4588,7 +4605,8 @@ async function saveVideo(blob,name){
 }
 const vidName=()=>(P.song&&P.song.title?P.song.title:'lightshow').replace(/[^\w-]+/g,'_')+'.mp4';
 $('#rndSave').onclick=async()=>{if(!rndBlob)return;try{await saveVideo(rndBlob,vidName());$('#rndStatus').textContent='Saved.'}catch(e){$('#rndStatus').textContent=e&&e.code==='declined'?'Save cancelled. Press Save MP4 to try again.':'Could not save: '+((e&&e.message)||e)}};
-$('#rndGo').onclick=async()=>{
+async function rndRunOne(){
+  let res='ok';
   const o=rndSettings(),ctl={cancelled:false};rndRun=ctl;rndBlob=null;
   ['#rndRes','#rndFps','#rndFrom','#rndTo','#rndBlur','#rndAudio','#rndAll','#rndGo'].forEach(q=>$(q).disabled=true);
   $('#rndCancel').hidden=false;$('#rndSave').hidden=true;
@@ -4600,11 +4618,26 @@ $('#rndGo').onclick=async()=>{
     $('#rndSave').hidden=false;
     try{await saveVideo(r.blob,vidName());$('#rndStatus').textContent+=' Saved.'}catch(e){$('#rndStatus').textContent+=e&&e.code==='declined'?' Press Save MP4 to save it.':' Press Save MP4 to try saving again.'}
   }catch(e){
-    $('#rndStatus').textContent=e&&e.message==='cancelled'?'Render cancelled.':'Render failed: '+((e&&e.message)||e);
+    res=e&&e.message==='cancelled'?'cancelled':'fail';
+    $('#rndStatus').textContent=res==='cancelled'?'Render cancelled.':'Render failed: '+((e&&e.message)||e);
     $('#rndBar').style.width='0';
   }
   rndRun=null;$('#rndCancel').hidden=true;
   ['#rndRes','#rndFps','#rndFrom','#rndTo','#rndBlur','#rndAll','#rndGo'].forEach(q=>$(q).disabled=false);$('#rndAudio').disabled=!audioBuf;
+  return res;
+}
+$('#rndGo').onclick=async()=>{
+  if(!($('#rndSet').checked&&SET.songs.length>1)){rndRunOne();return}
+  const start=SET.cur,n=SET.songs.length;let done=0;
+  for(let i=0;i<n;i++){
+    await setOpen(i);$('#rndFrom').value=1;$('#rndTo').value=P.beats;$('#rndAudio').checked=!!audioBuf;
+    $('#rndGo').disabled=true;
+    const r=await rndRunOne();
+    if(r==='ok'){done++;$('#rndStatus').textContent=`Song ${i+1} of ${n} saved. `+$('#rndStatus').textContent}else break;
+    await new Promise(q=>setTimeout(q,50));
+  }
+  if(done===n)$('#rndStatus').textContent=`All ${n} songs rendered and saved.`;
+  await setOpen(start);
 };
 
 /* ---------- Spotify ---------- */
@@ -4693,8 +4726,112 @@ $('#songClose').onclick=()=>songDlg.close();
 CW=+$('#zoom').value;
 syncHeader();syncBrush();renderGrid();spUI();spHandleRedirect();
 requestAnimationFrame(frame);
-const APP_VERSION='1.4.2';
+const APP_VERSION='1.5.0';
 $('#verLine').textContent='Lightshow Choreographer v'+APP_VERSION;
+/* ---------- set / playlist ---------- */
+var SET=(()=>{const j=LS.get('lsc.set',null);return j&&Array.isArray(j.songs)?{name:j.name||'',auto:j.auto!==false,songs:j.songs,cur:Math.min(j.cur|0,j.songs.length-1)}:{name:'',auto:true,songs:[],cur:-1}})();
+var setFiles={},setAdvance=null,setSaveT=0,setWarned=false;
+if(SET.cur>=0&&SET.songs[SET.cur])SET.songs[SET.cur].project=P;else SET.cur=-1;
+const songName=f=>f.name.replace(/\.[^.]+$/,'').replace(/[_]+/g,' ').trim()||'Untitled';
+function setPersist(){
+  clearTimeout(setSaveT);setSaveT=setTimeout(()=>{
+    if(!SET.songs.length){LS.set('lsc.set',null);return}
+    const ok=LS.set('lsc.set',{name:SET.name,auto:SET.auto,cur:SET.cur,songs:SET.songs.map((s,i)=>({id:s.id,title:s.title,fileName:s.fileName,project:i===SET.cur?P:s.project}))});
+    if(!ok&&!setWarned){setWarned=true;toast('The set is too large to autosave. Use Export on each song to keep it.')}
+  },700);
+}
+function newSongProject(title,base){
+  const rows=JSON.parse(JSON.stringify(base.rows));rows.forEach(r=>{delete r.seed});
+  return{v:3,rig:base.rig,bpm:120,beats:64,offset:0,lead:0,bar:0,song:{title,dur:0},rows,grid:rows.map(()=>({}))};
+}
+function setSync(){
+  const n=SET.songs.length;
+  $('#setCnt').textContent=n?`${SET.cur+1}/${n}`:'';
+  $('#setPrev').hidden=$('#setNext').hidden=n<2;
+  $('#setPrev').disabled=SET.cur<=0;$('#setNext').disabled=SET.cur>=n-1;
+}
+async function setOpen(i){
+  if(i<0||i>=SET.songs.length)return;
+  if(i===SET.cur&&(audioEl||!setFiles[SET.songs[i].id]))return;
+  pause();
+  if(SET.cur>=0&&SET.songs[SET.cur])SET.songs[SET.cur].project=P;
+  const s=SET.songs[i],p=s.project;
+  normRows(p.rows);migrateAim(p);migrateAimRel(p);
+  closeFix();SET.cur=i;P=p;undoStack=[];sel=null;
+  LS.set('lsc.project',P);
+  clearAudio();renderGrid();syncHeader();seek(0,true);gridScroll.scrollLeft=0;
+  const f=setFiles[s.id];
+  if(f)await useAudioFile(f);
+  else toast(`No audio is linked to “${s.title}”. Open the Set window and press Link audio.`);
+  if(P.song)P.song.title=P.song.title||s.title;
+  setSync();setPersist();setRender();
+}
+setAdvance=async()=>{
+  if(SET.cur<SET.songs.length-1){await setOpen(SET.cur+1);play();toast(`Now playing: ${SET.songs[SET.cur].title}`)}
+  else toast('End of the set.');
+};
+async function setAddFiles(files){
+  files=[...files].filter(f=>/^audio\//.test(f.type)||/\.(mp3|wav|flac|ogg|m4a|aac|opus)$/i.test(f.name));
+  if(!files.length)return;
+  if(!SET.songs.length&&(curAudioFile||hasData())){ /* the show you have open becomes song 1 */
+    const t=(P.song&&P.song.title)||(curAudioFile?songName(curAudioFile):'Song 1'),id='s'+Date.now().toString(36);
+    SET.songs.push({id,title:t,fileName:curAudioFile?curAudioFile.name:'',project:P});if(curAudioFile)setFiles[id]=curAudioFile;SET.cur=0;
+  }
+  const firstNew=SET.songs.length;
+  let matched=0,added=0;
+  for(const f of files){
+    const m=SET.songs.find(s=>!setFiles[s.id]&&s.fileName&&s.fileName===f.name);
+    if(m){setFiles[m.id]=f;matched++;continue}
+    const id='s'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),t=songName(f);
+    SET.songs.push({id,title:t,fileName:f.name,project:newSongProject(t,P)});setFiles[id]=f;added++;
+  }
+  setPersist();setSync();setRender();
+  if(SET.cur<0&&SET.songs.length)await setOpen(0);
+  const cur=SET.songs[SET.cur];
+  if(cur&&setFiles[cur.id]&&!audioEl)useAudioFile(setFiles[cur.id]);
+  toast(`${added?added+' song'+(added===1?'':'s')+' added. ':''}${matched?matched+' relinked. ':''}Open a song to detect its beats and start lighting it.`);
+}
+function setRender(){
+  const L=$('#setList');$('#setName').value=SET.name;$('#setAuto').checked=SET.auto;
+  if(!SET.songs.length){L.innerHTML='<div class="note">No songs yet. Add several audio files to make a set.</div>';return}
+  L.innerHTML=SET.songs.map((s,i)=>{
+    const p=i===SET.cur?P:s.project,lit=Object.keys(p.grid.reduce((a,g)=>Object.assign(a,g),{})).length>0,has=!!setFiles[s.id];
+    return `<div class="setrow${i===SET.cur?' on':''}" draggable="true" data-i="${i}" style="display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:${i===SET.cur?'#1b2740':'var(--panel2)'};cursor:grab"><b style="width:22px;color:var(--muted)">${i+1}</b><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(s.title)}</span><small>${Math.round(p.bpm)} BPM · ${p.beats} beats${lit?'':' · not lit yet'}</small>${has?'':`<button data-link="${i}">Link audio</button>`}<button data-open="${i}">${i===SET.cur?'Open':'Edit'}</button><button data-del="${i}" title="Remove from the set">×</button></div>`;
+  }).join('');
+}
+let linkIdx=-1;const linkIn=document.createElement('input');linkIn.type='file';linkIn.accept='audio/*';linkIn.hidden=true;document.body.appendChild(linkIn);
+linkIn.onchange=async()=>{const f=linkIn.files[0],s=SET.songs[linkIdx];linkIn.value='';if(!f||!s)return;setFiles[s.id]=f;s.fileName=f.name;if(linkIdx===SET.cur){await useAudioFile(f)}setRender();setPersist()};
+$('#setList').addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.link!=null){linkIdx=+b.dataset.link;linkIn.click();return}
+  if(b.dataset.open!=null){await setOpen(+b.dataset.open);$('#setDlg').close();return}
+  if(b.dataset.del!=null){
+    const i=+b.dataset.del;if(!await ask(`Remove “${SET.songs[i].title}” and its lighting from the set?`))return;
+    const gone=SET.songs.splice(i,1)[0];delete setFiles[gone.id];
+    if(!SET.songs.length){SET.cur=-1}
+    else if(i===SET.cur){SET.cur=-1;const j=Math.min(i,SET.songs.length-1);SET.cur=j;SET.cur=-1;await setOpen(j)}
+    else if(i<SET.cur)SET.cur--;
+    setSync();setPersist();setRender();
+  }
+});
+let setDrag=-1;
+$('#setList').addEventListener('dragstart',e=>{const r=e.target.closest('.setrow');if(r){setDrag=+r.dataset.i;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','x')}});
+$('#setList').addEventListener('dragover',e=>{if(setDrag>=0)e.preventDefault()});
+$('#setList').addEventListener('drop',e=>{
+  e.preventDefault();const r=e.target.closest('.setrow');if(!r||setDrag<0)return;
+  const to=+r.dataset.i,from=setDrag;setDrag=-1;if(to===from)return;
+  const curSong=SET.songs[SET.cur],[m]=SET.songs.splice(from,1);SET.songs.splice(to,0,m);
+  SET.cur=SET.songs.indexOf(curSong);setSync();setPersist();setRender();
+});
+$('#setBtn').onclick=()=>{setRender();$('#setDlg').showModal()};
+$('#setClose').onclick=()=>$('#setDlg').close();
+$('#setAdd').onclick=()=>$('#setFiles').click();
+$('#setFiles').onchange=e=>{const fs=[...e.target.files];e.target.value='';setAddFiles(fs)};
+$('#setName').oninput=e=>{SET.name=e.target.value;setPersist()};
+$('#setAuto').onchange=e=>{SET.auto=e.target.checked;setPersist()};
+$('#setPlay').onclick=async()=>{if(!SET.songs.length)return toast('Add some songs first.');$('#setDlg').close();await setOpen(0);play()};
+$('#setPrev').onclick=()=>setOpen(SET.cur-1);$('#setNext').onclick=()=>setOpen(SET.cur+1);
+setSync();
 window.__app={get P(){return P},PAT_LIST,AXIS_PATS,SYM_PATS,STATIC_PATS,envValue,activeEnv,aimDir,barNoOf:b=>barNo(b),sizeOf,pixCol,hslHex,hexMix,beatToT:b=>beatToT(b),seek:b=>seek(b),audio:()=>audioEl,get win(){return[WS,WE]},get feat(){return feat},fixtureState,pixelState,aimTarget,renderVideo:(o,onProg)=>renderVideo(o,{cancelled:false},onProg||(()=>{})),
   frameURL:(beat,w,h,fx)=>{const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d'),sc=makeScene();
     renderScene(x,sc,w,h,beat,0,{d:1,clean:true,nr:12,boost:1.5,rays:13,preview:-1,blend:'screen',fog:true,flare:true,stripRes:260,stripWash:6});if(fx)postFX(x,w,h,sc,3);return c.toDataURL('image/png')}};
