@@ -406,6 +406,7 @@ dialog::backdrop{background:#000a}
       <h4>Spotify</h4>
       <div class="note" id="spNote"></div>
       <div class="line"><input id="spCid" placeholder="Spotify Client ID" style="flex:1;min-width:220px"><button id="spConnect" class="primary">Connect</button></div>
+      <div class="line"><button id="spTest">Test the Spotify connection</button></div><div class="note" id="spTestOut"></div>
       <div class="note">Add this Redirect URI to your Spotify app: <code id="spRedirect"></code></div>
     </section>
     <section id="spSearch" hidden>
@@ -4677,8 +4678,37 @@ $('#spRedirect').textContent=secure?REDIRECT:'(open this page over http://127.0.
 $('#spCid').value=LS.get('lsc.cid','');
 let spToken=null;
 function loadToken(){const t=LS.get('lsc.token',null);spToken=t&&t.exp>Date.now()?t.t:null;return spToken}
+const spHasLogin=()=>!!loadToken()||!!LS.get('lsc.rt',null);
+function spStore(j){
+  LS.set('lsc.token',{t:j.access_token,exp:Date.now()+(j.expires_in-60)*1000});
+  if(j.refresh_token)LS.set('lsc.rt',j.refresh_token);
+  spToken=j.access_token;
+}
+/* quietly get a new access token with the saved refresh token, so the sign-in does not lapse every hour */
+async function spRefresh(){
+  const rt=LS.get('lsc.rt',null),cid=LS.get('lsc.cid','');if(!rt||!cid)return false;
+  try{
+    const r=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',refresh_token:rt,client_id:cid})});
+    const j=await r.json();if(!j.access_token)return false;spStore(j);return true;
+  }catch{return false}
+}
+async function spReady(){return !!loadToken()||await spRefresh()}
+/* every Spotify call goes through here: refreshes an expired sign-in once and turns failures into plain explanations */
+async function spFetch(url){
+  if(!await spReady())throw new Error('You are not signed in to Spotify. Press Connect in “Choose a song”.');
+  const full=url.startsWith('http')?url:'https://api.spotify.com/v1/'+url;
+  let r=await fetch(full,{headers:{Authorization:'Bearer '+spToken}});
+  if(r.status===401&&await spRefresh())r=await fetch(full,{headers:{Authorization:'Bearer '+spToken}});
+  if(r.ok)return r;
+  let msg='';try{const j=await r.json();msg=(j.error&&(j.error.message||j.error))||j.message||''}catch{}
+  if(r.status===401){LS.set('lsc.token',null);LS.set('lsc.rt',null);spUI();throw new Error('Your Spotify sign-in has expired. Press Reconnect in “Choose a song”.')}
+  if(r.status===403)throw new Error('Spotify refused this request (403'+(msg?': '+msg:'')+'). With a new Spotify app this is usually because your own Spotify account is not listed under “User Management” in the app on developer.spotify.com/dashboard (add your account email there), or because the app needs the playlist permission (press Reconnect), or the playlist is one Spotify does not let apps read.');
+  if(r.status===429)throw new Error('Spotify is limiting requests right now. Wait a minute and try again.');
+  if(r.status===404)throw new Error('Spotify could not find that'+(msg?' ('+msg+')':'')+'.');
+  throw new Error('Spotify error '+r.status+(msg?': '+msg:''));
+}
 function spUI(){
-  const ok=!!loadToken();
+  const ok=spHasLogin();
   $('#spSearch').hidden=!ok;
   $('#spConnect').textContent=ok?'Reconnect':'Connect';
   $('#spHosted').hidden=!HOSTED;
@@ -4705,23 +4735,30 @@ async function spHandleRedirect(){
     const r=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
       body:new URLSearchParams({client_id:LS.get('lsc.cid',''),grant_type:'authorization_code',code,redirect_uri:REDIRECT,code_verifier:LS.get('lsc.verifier','')})});
     const j=await r.json();if(!j.access_token)throw new Error(j.error_description||j.error||'no token');
-    LS.set('lsc.token',{t:j.access_token,exp:Date.now()+(j.expires_in-60)*1000});
+    spStore(j);
   }catch(e){$('#spNote').textContent='Could not finish Spotify sign-in: '+e.message;return}
   spUI();
 }
 const fmtDur=s=>`${Math.floor(s/60)}:${String(Math.round(s%60)).padStart(2,'0')}`;
 async function spSearch(){
-  const q=$('#spQ').value.trim();if(!q||!loadToken())return;
+  const q=$('#spQ').value.trim();if(!q)return;
   $('#spStatus').textContent='Searching…';
   try{
-    const r=await fetch('https://api.spotify.com/v1/search?'+new URLSearchParams({q,type:'track',limit:10}),{headers:{Authorization:'Bearer '+spToken}});
-    if(r.status===401){LS.set('lsc.token',null);spUI();return}
-    const j=await r.json();const items=(j.tracks&&j.tracks.items)||[];
+    const r=await spFetch('search?'+new URLSearchParams({q,type:'track',limit:10}));
+    const j=await r.json();const items=((j.tracks&&j.tracks.items)||[]).filter(Boolean);
     $('#spStatus').textContent=items.length?'':'No results.';
-    $('#spRes').innerHTML=items.map((t,i)=>`<button class="res" data-i="${i}"><img src="${esc((t.album.images[2]||t.album.images[0]||{}).url||'')}" alt=""><div><b>${esc(t.name)}</b><small>${esc(t.artists.map(a=>a.name).join(', '))} · ${fmtDur(t.duration_ms/1000)}</small></div></button>`).join('');
+    $('#spRes').innerHTML=items.map((t,i)=>`<button class="res" data-i="${i}"><img src="${esc(((t.album&&t.album.images)&&(t.album.images[2]||t.album.images[0])||{}).url||'')}" alt=""><div><b>${esc(t.name)}</b><small>${esc((t.artists||[]).map(a=>a.name).join(', '))} · ${fmtDur((t.duration_ms||0)/1000)}</small></div></button>`).join('');
     $('#spRes').onclick=e=>{const b=e.target.closest('.res');if(b)pickTrack(items[+b.dataset.i])};
-  }catch(e){$('#spStatus').textContent='Search failed: '+e.message}
+  }catch(e){$('#spStatus').textContent=e.message}
 }
+$('#spTest').onclick=async()=>{
+  const out=$('#spTestOut');out.textContent='Testing…';const lines=[];
+  const step=async(name,f)=>{try{lines.push('✔ '+name+': '+await f())}catch(e){lines.push('✘ '+name+': '+e.message)}out.innerHTML=lines.map(esc).join('<br>')};
+  await step('Sign-in',async()=>{if(!await spReady())throw new Error('not signed in yet');return 'signed in'});
+  await step('Your account',async()=>{const j=await(await spFetch('me')).json();return (j.display_name||j.id)+(j.product?' ('+j.product+')':'')});
+  await step('Search',async()=>{const j=await(await spFetch('search?'+new URLSearchParams({q:'daft punk',type:'track',limit:5}))).json();return ((j.tracks&&j.tracks.items)||[]).length+' result(s)'});
+  await step('Your playlists',async()=>{const j=await(await spFetch('me/playlists?limit=5')).json();return (j.items||[]).length+' playlist(s) readable'});
+};
 $('#spGo').onclick=spSearch;
 $('#spQ').onkeydown=e=>{if(e.key==='Enter')spSearch()};
 async function fetchBpm(id){
@@ -4755,7 +4792,7 @@ $('#songClose').onclick=()=>songDlg.close();
 CW=+$('#zoom').value;
 syncHeader();syncBrush();renderGrid();spUI();spHandleRedirect();
 requestAnimationFrame(frame);
-const APP_VERSION='1.7.0';
+const APP_VERSION='1.7.1';
 $('#verLine').textContent='Lightshow Choreographer v'+APP_VERSION;
 /* ---------- set / playlist ---------- */
 var SET=(()=>{const j=LS.get('lsc.set',null);return j&&Array.isArray(j.songs)?{name:j.name||'',auto:j.auto!==false,songs:j.songs,cur:Math.min(j.cur|0,j.songs.length-1)}:{name:'',auto:true,songs:[],cur:-1}})();
@@ -4841,17 +4878,10 @@ async function addSpotifyTracks(tracks){
   setPersist();setSync();setRender();return n;
 }
 const spId=(x,kind)=>{const m=new RegExp(kind+'[/:]([A-Za-z0-9]{10,})').exec(x||'');return m?m[1]:(/^[A-Za-z0-9]{22}$/.test((x||'').trim())?x.trim():null)};
-async function spGet(url){
-  const r=await fetch(url.startsWith('http')?url:'https://api.spotify.com/v1/'+url,{headers:{Authorization:'Bearer '+spToken}});
-  if(r.status===401){LS.set('lsc.token',null);spToken=null;throw new Error('Your Spotify sign-in expired. Press Connect in “Choose a song” and try again.')}
-  if(r.status===403)throw new Error('Spotify refused access to that playlist. Private playlists need you to Reconnect (it now asks for playlist permission), and Spotify blocks apps from its own editorial and algorithmic playlists.');
-  if(r.status===404)throw new Error('Spotify could not find that playlist.');
-  if(!r.ok)throw new Error('Spotify error '+r.status);
-  return r.json();
-}
+async function spGet(url){return (await spFetch(url)).json()}
 function plNeedToken(){
   if(HOSTED){$('#plStatus').textContent='Spotify can’t be reached from the hosted page; use the desktop app, or paste a track list.';return true}
-  if(!loadToken()){$('#plStatus').innerHTML='Connect Spotify first: press “Choose a song”, enter your Client ID and Connect (it will ask for permission to read your playlists).';return true}
+  if(!spHasLogin()){$('#plStatus').innerHTML='Connect Spotify first: press “Choose a song”, enter your Client ID and Connect (it will ask for permission to read your playlists).';return true}
   return false;
 }
 $('#plLoad').onclick=async()=>{
@@ -4872,7 +4902,7 @@ $('#plImport').onclick=async()=>{
     const tracks=[];let url=`playlists/${id}/items?limit=100`,fallback=false;
     while(url&&tracks.length<500){
       let j;
-      try{j=await spGet(url)}catch(e){if(!fallback&&/refused|Spotify error/.test(e.message)&&url.includes('/items')){fallback=true;url=`playlists/${id}/tracks?limit=100`;continue}throw e}
+      try{j=await spGet(url)}catch(e){if(!fallback&&/refused|Spotify error|could not find/.test(e.message)&&url.includes('/items')){fallback=true;url=`playlists/${id}/tracks?limit=100`;continue}throw e}
       for(const it of (j.items||[])){const t=it&&(it.item||it.track);if(t&&t.type!=='episode'&&!it.is_local&&t.name)tracks.push(t)}
       url=j.next;
     }

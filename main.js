@@ -52,10 +52,17 @@ function createWindow() {
   win.loadURL(origin + '/');
   win.on('closed', () => { win = null; });
   // Links to other sites open in the normal browser; only the app itself and Spotify sign-in stay inside the window.
-  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  // While the window is on a Spotify sign-in page (not the app), let the sign-in work normally: "Continue with Google / Facebook / Apple"
+  // use extra pages and pop-ups, and blocking them is what made the sign-in fail.
+  const inApp = () => { try { return win.webContents.getURL().startsWith(origin); } catch (e) { return true; } };
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (!/^https:\/\//.test(url)) return { action: 'deny' };
+    if (!inApp() || /^https:\/\/accounts\.spotify\.com\//.test(url)) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, parent: win } };
+    shell.openExternal(url); return { action: 'deny' };
+  });
   win.webContents.on('will-navigate', (e, url) => {
     const u = new URL(url);
-    if (url.startsWith(origin) || u.hostname === 'accounts.spotify.com') return;
+    if (url.startsWith(origin) || u.hostname === 'accounts.spotify.com' || !inApp()) return;
     e.preventDefault();
     if (u.protocol === 'https:') shell.openExternal(url);
   });
