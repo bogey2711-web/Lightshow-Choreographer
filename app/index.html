@@ -57,6 +57,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;overflow-y:auto
 .pxgrid{display:grid;gap:3px;margin:6px 0}
 .pxgrid button{aspect-ratio:1;padding:0;border-radius:4px;min-width:0;background:#121620}
 .pxgrid button.on{background:#ffe9a8;border-color:#fff}
+[hidden]{display:none!important}
 .cells{display:flex;flex:none}
 #edPixSec .mctrls{grid-template-columns:76px 1fr 64px}
 .label .rm{display:none;padding:0 6px;line-height:1.3}
@@ -286,7 +287,7 @@ dialog::backdrop{background:#000a}
       </div>
       <div class="line" id="pxBlockRow">Segments <select id="pxSeg"><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="6">6</option><option value="8">8</option></select>
         <small>Each step lights one segment. Changing this sets one step per beat over one lap; change Duration and Cycles to slow it down or repeat it.</small></div>
-      <div class="line" id="pxDirRow">Direction <select id="pxDirMode"><option value="local">Along the fixture</option><option value="world">Relative to the stage</option></select>
+      <div class="line" id="pxDirRow">Direction <select id="pxDirMode"><option value="local">Along the fixture</option><option value="world">Relative to the stage (pick an angle)</option></select>
         <label><input type="checkbox" id="pxRev"> Reverse</label></div>
       <div class="line" id="pxDirPad" hidden>Travels toward <input type="range" id="pxDir" min="0" max="355" step="5" style="flex:1;min-width:120px"><output id="pxDiro"></output><span id="pxArrows"></span></div>
       <div class="line">React to the music
@@ -3064,7 +3065,7 @@ function activePix(r,beat){
 function pixelState(row,n,beat,color,ap){
   const{nx,ny}=pixDims(row),px=ap?ap.pix:null,pat=px?px.pat:'all',react=px?px.react:'static',bphi=beat-Math.floor(beat),len=(px&&px.len)||1,start=ap?ap.start:Math.floor(beat);
   const phi=frac((beat-start)/len+((px&&px.phase)||0)),soft=(px&&px.soft)||0,base=(px&&px.base)||0,gam=px&&px.crv?Math.exp(px.crv/100*.9):1,rs=rowSeed(row);
-  const seed=Math.floor(beat)*7+Math.floor(bphi*6)*17,lv=new Float32Array(nx*ny),ax=nodeAxes(row,nx,ny,px&&px.world?(px.dir||0):null),rev=!!(px&&px.rev);let amp=0;
+  const seed=Math.floor(beat)*7+Math.floor(bphi*6)*17,lv=new Float32Array(nx*ny),Xs=new Float32Array(nx*ny),ax=nodeAxes(row,nx,ny,px&&px.world?(px.dir||0):null),rev=!!(px&&px.rev);let amp=0;
   if(react==='amp'||react==='freq'){
     const a=featAt(beatToT(beat),BANDS);
     if(a===null){ /* no audio analysed yet: a beat-driven stand-in so the pattern still moves */
@@ -3083,12 +3084,12 @@ function pixelState(row,n,beat,color,ap){
       const L=BANDS[lo]*(1-fr)+BANDS[Math.min(NB-1,lo+1)]*fr;
       v=ny===1?L:clamp((L-(ny-1-r)/ny)*ny,0,1);
     }else{v=patLevel(pat,c,r,nx,ny,phi,seed,px,rs,rev?1-ax.S[i]:ax.S[i],ax.T[i]);if(react==='beat')v*=env}
-    lv[i]=v;
+    lv[i]=v;Xs[i]=rev?1-ax.S[i]:ax.S[i];
   }
   if(soft>0)blurLv(lv,nx,ny,soft);
   let sum=0,max=0,chk=0;
   for(let i=0;i<lv.length;i++){let v=lv[i];if(gam!==1)v=Math.pow(v,gam);if(base>0&&v<base)v=base;lv[i]=v;sum+=v;if(v>max)max=v;chk+=v*(i+1)}
-  return{nx,ny,lv,avg:sum/lv.length,max,chk,c1:color,c2:px&&px.c2||null,hue:pat==='rainbow'?phi:null};
+  return{nx,ny,lv,X:Xs,avg:sum/lv.length,max,chk,c1:color,c2:px&&px.c2||null,hue:pat==='rainbow'?phi:null};
 }
 /* Brightness envelopes: a fade out, fade in, pulse and so on over a chosen duration, repeated for a number of cycles. They can run across the following nodes. */
 const ENV_SHAPES=[['out','Fade out'],['in','Fade in'],['out2','Fade out (eased)'],['in2','Fade in (eased)'],['pulse','Pulse (up then down)'],['swell','Swell (smooth)'],['decay','Flash decay'],['gate','On / off']];
@@ -3352,7 +3353,7 @@ function hslHex(h,sat,l){
   h=((h%360)+360)%360;const a=sat*Math.min(l,1-l),f=n=>{const k=(n+h/30)%12;return Math.round(255*(l-a*Math.max(-1,Math.min(k-3,9-k,1)))).toString(16).padStart(2,'0')};
   return '#'+f(0)+f(8)+f(4);
 }
-const pixCol=(px,c,nx)=>px.hue!=null?hslHex((c+.5)/nx*300+px.hue*360,1,.5):px.c2?hexMix(px.c1,px.c2,nx>1?c/(nx-1):0):px.c1;
+const pixCol=(px,c,nx,i)=>{const t=px.X&&i!=null?(nx>1?clamp((px.X[i]-.5/nx)/(1-1/nx),0,1):.5):(nx>1?c/(nx-1):.5);return px.hue!=null?hslHex(t*300+px.hue*360,1,.5):px.c2?hexMix(px.c1,px.c2,t):px.c1};
 /* physical size in metres; automatic size grows with the node count, or set it by hand */
 function autoSize(r){
   const d=pixDims(r);
@@ -3370,15 +3371,15 @@ function pixGrid(ctx,st,nx,ny,x0,y0,w,h,diff){
   if(diff==='opal'){
     for(let r=0;r<ny;r++){
       const g=ctx.createLinearGradient(x0,0,x0+w,0);
-      for(let c=0;c<nx;c++){const v=pix?pix.lv[r*nx+c]:0;g.addColorStop((c+.5)/nx,v>.02?rgba(pix?pixCol(pix,c,nx):(st.color||'#ffffff'),.1+.9*v):'#141821')}
+      for(let c=0;c<nx;c++){const v=pix?pix.lv[r*nx+c]:0;g.addColorStop((c+.5)/nx,v>.02?rgba(pix?pixCol(pix,c,nx,r*nx+c):(st.color||'#ffffff'),.1+.9*v):'#141821')}
       ctx.fillStyle=g;ctx.fillRect(x0+.5,y0+r*ch+.5,w-1,Math.max(.5,ch-1));
     }
-    if(pix&&glow)for(let r=0;r<ny;r++)for(let c=0;c<nx;c++){const v=pix.lv[r*nx+c];if(v>.25){ctx.save();ctx.globalCompositeOperation='lighter';glowDot(ctx,x0+(c+.5)*cw,y0+(r+.5)*ch,Math.max(cw,ch)*2,pixCol(pix,c,nx),.35*v);ctx.restore()}}
+    if(pix&&glow)for(let r=0;r<ny;r++)for(let c=0;c<nx;c++){const v=pix.lv[r*nx+c];if(v>.25){ctx.save();ctx.globalCompositeOperation='lighter';glowDot(ctx,x0+(c+.5)*cw,y0+(r+.5)*ch,Math.max(cw,ch)*2,pixCol(pix,c,nx,r*nx+c),.35*v);ctx.restore()}}
     return;
   }
   const soft=diff==='frosted';
   for(let r=0;r<ny;r++)for(let c=0;c<nx;c++){
-    const v=pix?pix.lv[r*nx+c]:0,col=pix?pixCol(pix,c,nx):(st.color||'#ffffff'),x=x0+c*cw,y=y0+r*ch,gap=soft?.2:.5;
+    const v=pix?pix.lv[r*nx+c]:0,col=pix?pixCol(pix,c,nx,r*nx+c):(st.color||'#ffffff'),x=x0+c*cw,y=y0+r*ch,gap=soft?.2:.5;
     ctx.fillStyle=v>.02?rgba(col,soft?.1+.72*v:.12+.88*v):'#141821';ctx.fillRect(x+gap,y+gap,Math.max(.5,cw-gap*2),Math.max(.5,ch-gap*2));
     if(glow&&v>.25){ctx.save();ctx.globalCompositeOperation='lighter';glowDot(ctx,x+cw/2,y+ch/2,Math.max(cw,ch)*(soft?2.6:1.5),col,(soft?.5:.45)*v);ctx.restore()}
   }
@@ -3388,7 +3389,7 @@ function stripLight(L,sc,row,st,F,T,o){
   const px=st.pix;if(!px)return;
   const[A,B]=stripEnds(row),nx=px.nx,k0=st.kBase==null?1:st.kBase,a=proj(A[0],A[1],A[2]),b=proj(B[0],B[1],B[2]),slen=Math.hypot(b[0]-a[0],b[1]-a[1]);
   const lvAt=u=>{const x=u*nx-.5,i=Math.floor(x),f=x-i;return px.lv[clamp(i,0,nx-1)]*(1-f)+px.lv[clamp(i+1,0,nx-1)]*f};
-  const colAt=u=>pixCol(px,Math.min(nx-1,Math.floor(u*nx)),nx);
+  const colAt=u=>{const c=Math.min(nx-1,Math.floor(u*nx));return pixCol(px,c,nx,c)};
   const M=clamp(Math.round(slen/4),6,o.stripRes||110),thick=Math.max(2,CAM.K*.045*((a[2]+b[2])/2));
   L.lineCap='round';
   for(const[w,al] of [[thick*3.4,.16],[thick,.9]]){
@@ -4120,6 +4121,7 @@ const ensurePix=n=>n.pix||(n.pix=Object.assign({},PX_DEF));
 const pixIsDefault=p=>p.pat==='all'&&p.react==='static'&&!p.c2&&!p.soft&&!p.base&&(p.len||1)===1&&(p.span||1)===1&&!p.phase&&!p.rev&&!p.world&&!p.crv;
 const tidyPix=n=>{if(n.pix&&pixIsDefault(n.pix))n.pix=null};
 const BLOCKY=['blocks','fadeblocks','dimsteps'];
+const DIR_PATS=['blocks','fadeblocks','dimsteps','chase','comet','softchase','scanner','bounce','fill','unfill','wave','glow','aurora','ramp','gradient','rainbow','diag','rows','custom'];
 const ARROWS=[['→',0],['↗',45],['↑',90],['↖',135],['←',180],['↙',225],['↓',270],['↘',315]];
 $('#pxArrows').innerHTML=ARROWS.map(([t,d])=>`<button data-d="${d}" style="padding:2px 8px">${t}</button>`).join('');
 function normCustom(p,d){
@@ -4147,7 +4149,8 @@ function refreshPix(){
   $('#pxPats').innerHTML=PAT_LIST.map(([k,l])=>`<button class="chip${p.pat===k?' on':''}" data-p="${k}">${l}</button>`).join('');
   $('#pxReact').value=p.react;$('#pxRate').value=String(p.rate||1);
   $('#pxPatRow').hidden=meter;$('#pxRateRow').hidden=p.react!=='beat';$('#pxMirrorRow').hidden=!meter;
-  $('#pxTiming').hidden=meter;$('#pxDirRow').hidden=meter;$('#pxDirPad').hidden=meter||!p.world;
+  const dirOK=!meter&&DIR_PATS.includes(p.pat);
+  $('#pxTiming').hidden=meter;$('#pxDirRow').hidden=!dirOK;$('#pxDirPad').hidden=!dirOK||!p.world;
   $('#pxBlockRow').hidden=meter||!BLOCKY.includes(p.pat);$('#pxSeg').value=String(p.seg||4);
   const sv=(sel,val,txt)=>{$(sel).value=val;$(sel+'o').textContent=txt};
   sv('#pxSoft',Math.round(p.soft*100),Math.round(p.soft*100)+'%');sv('#pxTail',Math.round((p.tail==null?.4:p.tail)*100),Math.round((p.tail==null?.4:p.tail)*100)+'%');
@@ -4159,6 +4162,8 @@ function refreshPix(){
   $('#pxMirror').checked=!!p.mirror;$('#pxGrad').checked=!!p.c2;$('#pxC2').value=p.c2||'#ff2ad4';
   const cw=$('#pxCustomWrap');cw.hidden=!(p.pat==='custom'&&!meter);if(!cw.hidden)renderCustom();
   $('#pxNote').textContent=meter?(feat?'Following the loaded audio file.':'No audio analysed yet, so a beat-driven stand-in is shown. Load an audio file (♪ Audio file) for the real thing.'):
+    !DIR_PATS.includes(p.pat)?'This pattern has no direction (it is the same all along the light), so Direction and Reverse are not shown.':
+    (dirOK&&p.world&&nodeAxes(row,pixDims(row).nx,pixDims(row).ny,p.dir||0).S.every(v=>v===.5))?'At this angle every node is the same distance along the direction (this light has no length that way), so the whole light changes together. Try another angle, or turn the fixture with its Angle control.':
     p.react==='beat'?'The pattern flashes in time with the beat.':
     (p.span||1)>1?`This pattern runs for ${beatsTxt(p.span)} across the following nodes on this row; each node keeps its own colour and brightness.`:'';
 }
@@ -4173,7 +4178,7 @@ function pxChanged(keep){const n=edNode();tidyPix(n);paintAfter(E.r,E.b);if(!kee
 const pxCur=()=>{const p=ensurePix(edNode()),cu=normCustom(p,pixDims(P.rows[E.r]));return cu};
 $('#pxPats').onclick=e=>{const b=e.target.closest('button');if(!b)return;ensurePix(edNode()).pat=b.dataset.p;pxChanged()};
 [['#pxSoft','soft',.01,v=>v+'%'],['#pxTail','tail',.01,v=>v+'%'],['#pxBase','base',.01,v=>v+'%'],['#pxCrv','crv',1,v=>(v>0?'+':'')+v],
- ['#pxPhase','phase',.01,v=>v+'%'],['#pxDir','dir',1,v=>v+'°']].forEach(([sel,k,m,fmt])=>{
+ ['#pxPhase','phase',.01,v=>v+'%']].forEach(([sel,k,m,fmt])=>{
   $(sel).oninput=e=>{ensurePix(edNode())[k]=+e.target.value*m;$(sel+'o').textContent=fmt(e.target.value);pxChanged(true)};
 });
 $('#pxLen').oninput=e=>{const p=ensurePix(edNode()),cyc=+e.target.value;p.len=(p.span||1)/cyc;$('#pxLeno').textContent=cyc+'×';pxChanged(true)};
@@ -4181,7 +4186,8 @@ $('#pxSpan').oninput=e=>{const p=ensurePix(edNode()),cyc=(p.span||1)/(p.len||1),
 $('#pxSeg').onchange=e=>{const p=ensurePix(edNode());p.seg=+e.target.value;p.len=p.seg;p.span=p.seg;pxChanged()};
 $('#pxDirMode').onchange=e=>{ensurePix(edNode()).world=e.target.value==='world';pxChanged()};
 $('#pxRev').onchange=e=>{ensurePix(edNode()).rev=e.target.checked;pxChanged()};
-$('#pxArrows').onclick=e=>{const b=e.target.closest('button');if(!b)return;ensurePix(edNode()).dir=+b.dataset.d;pxChanged()};
+$('#pxArrows').onclick=e=>{const b=e.target.closest('button');if(!b)return;const p=ensurePix(edNode());p.dir=+b.dataset.d;p.world=true;pxChanged()};
+$('#pxDir').oninput=e=>{const p=ensurePix(edNode());p.dir=+e.target.value;p.world=true;$('#pxDiro').textContent=e.target.value+'°';$('#pxDirMode').value='world';pxChanged(true)};
 $('#pxReact').onchange=e=>{ensurePix(edNode()).react=e.target.value;pxChanged()};
 $('#pxRate').onchange=e=>{ensurePix(edNode()).rate=+e.target.value;pxChanged()};
 $('#pxMirror').onchange=e=>{ensurePix(edNode()).mirror=e.target.checked;pxChanged()};
@@ -4508,7 +4514,7 @@ $('#songClose').onclick=()=>songDlg.close();
 CW=+$('#zoom').value;
 syncHeader();syncBrush();renderGrid();spUI();spHandleRedirect();
 requestAnimationFrame(frame);
-const APP_VERSION='1.3.0';
+const APP_VERSION='1.3.2';
 $('#verLine').textContent='Lightshow Choreographer v'+APP_VERSION;
 window.__app={get P(){return P},envValue,activeEnv,aimDir,barNoOf:b=>barNo(b),sizeOf,pixCol,hslHex,hexMix,beatToT:b=>beatToT(b),seek:b=>seek(b),audio:()=>audioEl,get win(){return[WS,WE]},get feat(){return feat},fixtureState,pixelState,aimTarget,renderVideo:(o,onProg)=>renderVideo(o,{cancelled:false},onProg||(()=>{})),
   frameURL:(beat,w,h,fx)=>{const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d'),sc=makeScene();
