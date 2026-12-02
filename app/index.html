@@ -254,7 +254,8 @@ dialog::backdrop{background:#000a}
             <label data-mov><span>Tilt range</span><input type="range" min="0" max="100" data-mk="sy"><output></output></label>
             <label data-mov><span>Cycles</span><input type="range" min="0.25" max="16" step="0.25" data-mk="cycles"><output></output></label>
             <label><span>Duration</span><input type="range" min="0.25" max="32" step="0.25" data-mk="span"><output></output></label>
-            <label class="chk"><input type="checkbox" data-mk="reverse"> Reverse direction</label>
+            <label class="chk" title="Plays the movement backwards in time. Up/down parts of tilt, diagonal and figure-8 moves flip as well."><input type="checkbox" data-mk="reverse"> Reverse (play backwards)</label>
+            <label title="Flip the movement left to right, so a movement made for the left-hand lights works on the right"><span>Mirror</span><select data-mk="mirror"><option value="off">Off</option><option value="flip">Flip left ↔ right</option><option value="right">Flip on right-hand lights only</option></select><output></output></label>
           </div>
           <canvas id="mPath" width="160" height="110"></canvas>
         </div>
@@ -2996,7 +2997,7 @@ $('#nodePresetList').onclick=presetClick;$('#ledPresetList').onclick=presetClick
 /* ---------- motion maths ---------- */
 const frac=x=>x-Math.floor(x);
 const rnd=n=>frac(Math.sin(n*127.1+311.7)*43758.5453)*2-1;
-function motionPos(m,u,seed){
+function motionPos(m,u,seed,flip){
   seed=seed||0;
   u=clamp(u,0,1);if(m.reverse)u=1-u;
   const ph=u*m.cycles,a=2*Math.PI*ph;let x=0,y=0;
@@ -3011,8 +3012,12 @@ function motionPos(m,u,seed){
     case 'tramp':{const f=u>=1?1:frac(ph);y=2*f-1;break}
     case 'random':{const s=Math.floor(ph);x=rnd(seed*.0137+s*2+1);y=rnd(seed*.0137+s*2+2);break}
   }
-  return{pan:clamp(m.cx+x*m.sx,-100,100),tilt:clamp(m.cy+y*m.sy,-100,100)};
+  const pan=m.cx+x*m.sx;
+  return{pan:clamp(flip?-pan:pan,-100,100),tilt:clamp(m.cy+y*m.sy,-100,100)};
 }
+/* Mirror: flip a movement left <-> right (pan only), so one movement drawn for the left-hand lights can be reused on the right.
+   Reverse plays it backwards in time, which also flips up/down parts of tilt, diagonal and figure-8 moves, so it is not a mirror. */
+const mirrorFlip=(m,row)=>m.mirror==='flip'||(m.mirror==='right'&&(row.pl==='right'||(row.pl!=='left'&&fixPos(row)[0]>.05)));
 let motIdx=null;
 const buildMotionIdx=()=>P.grid.map(row=>Object.keys(row).filter(k=>row[k]&&row[k].motion).map(Number).sort((a,b)=>a-b));
 function moverPos(r,beat){
@@ -3023,17 +3028,17 @@ function moverPos(r,beat){
     while(lo<=hi){const mid=(lo+hi)>>1;if(st[mid]<=bi){at=mid;lo=mid+1}else hi=mid-1}
     for(let i=at;i>=0;i--){
       const s0=st[i],m=row[s0].motion;
-      if(s0+m.span>beat)return motionPos(m,(beat-s0)/m.span,rowSeed(P.rows[r])+s0*31);
+      if(s0+m.span>beat)return motionPos(m,(beat-s0)/m.span,rowSeed(P.rows[r])+s0*31,mirrorFlip(m,P.rows[r]));
       if(!hold){hold=m;hs=s0}
       if(s0<bi-MAXSPAN)break;
     }
   }else{
     for(let s=bi;s>=0;s--){
       const n=row[s];
-      if(n&&n.motion){const m=n.motion;if(s+m.span>beat)return motionPos(m,(beat-s)/m.span,rowSeed(P.rows[r])+s*31);if(!hold){hold=m;hs=s}}
+      if(n&&n.motion){const m=n.motion;if(s+m.span>beat)return motionPos(m,(beat-s)/m.span,rowSeed(P.rows[r])+s*31,mirrorFlip(m,P.rows[r]));if(!hold){hold=m;hs=s}}
     }
   }
-  return hold?motionPos(hold,1,rowSeed(P.rows[r])+hs*31):{pan:P.rows[r].aim.pan,tilt:P.rows[r].aim.tilt};
+  return hold?motionPos(hold,1,rowSeed(P.rows[r])+hs*31,mirrorFlip(hold,P.rows[r])):{pan:P.rows[r].aim.pan,tilt:P.rows[r].aim.tilt};
 }
 /* ---- LED pixel fixtures: patterns, beat reaction and audio analysis ---- */
 const PAT_LIST=[['all','All on'],['blocks','Block steps'],['fadeblocks','Fade blocks'],['dimsteps','Dim steps'],['alt','Alternate'],['altflip','Alternate flip'],['chase','Chase'],['comet','Comet'],['softchase','Soft chase'],['scanner','Scanner'],['bounce','Ping-pong'],['fill','Fill up'],['unfill','Drain'],['center','Centre out'],['edges','Edges in'],['swell','Swell'],['wave','Wave'],['glow','Soft glow wave'],['aurora','Aurora'],['ramp','Ramp sweep'],['breathe','Breathe'],['candle','Candle flicker'],['shimmer','Shimmer'],['twinkle','Twinkle'],['sparkle','Sparkle'],['gradient','Colour gradient'],['rainbow','Rainbow'],['checker','Checker'],['rows','Rows down'],['border','Border'],['ring','Ring pulse'],['cross','Cross'],['diag','Diagonal sweep'],['spiral','Spiral'],['custom','Custom']];
@@ -4258,8 +4263,8 @@ function refreshEd(){
   $('#mNone').hidden=!!m;$('#mBox').hidden=!m;
   if(m){
     $$('[data-mk]').forEach(el=>{
-      const k=el.dataset.mk;if(el.type==='checkbox')el.checked=!!m[k];else el.value=m[k];
-      const o=el.parentNode.querySelector('output');if(o&&k!=='type')o.textContent=k==='cycles'?m[k]+'×':k==='span'?m[k]+' beat'+(m[k]===1?'':'s'):m[k];
+      const k=el.dataset.mk;if(el.type==='checkbox')el.checked=!!m[k];else el.value=k==='mirror'?(m.mirror||'off'):m[k];
+      const o=el.parentNode.querySelector('output');if(o&&k!=='type'&&k!=='mirror')o.textContent=k==='cycles'?m[k]+'×':k==='span'?m[k]+' beat'+(m[k]===1?'':'s'):m[k];
     });
     $$('#mBox [data-mov]').forEach(l=>l.hidden=m.type==='static');
     $('#mHint').textContent=m.span>1
@@ -4435,7 +4440,8 @@ function drawPath(m){
   const c=$('#mPath'),x=c.getContext('2d'),W=c.width,H=c.height;
   x.clearRect(0,0,W,H);x.strokeStyle='#242a38';x.lineWidth=1;
   x.strokeRect(.5,.5,W-1,H-1);x.beginPath();x.moveTo(W/2,0);x.lineTo(W/2,H);x.moveTo(0,H/2);x.lineTo(W,H/2);x.stroke();
-  const pt=u=>{const p=motionPos(m,u);return[W/2+p.pan/100*(W/2-6),H/2-p.tilt/100*(H/2-6)]};
+  const fl=typeof E!=='undefined'&&E&&P.rows[E.r]?mirrorFlip(m,P.rows[E.r]):false;
+  const pt=u=>{const p=motionPos(m,u,0,fl);return[W/2+p.pan/100*(W/2-6),H/2-p.tilt/100*(H/2-6)]};
   x.strokeStyle='#6aa8ff';x.lineWidth=2;x.beginPath();
   for(let i=0;i<=160;i++){const[p,q]=pt(i/160);i?x.lineTo(p,q):x.moveTo(p,q)}
   x.stroke();
@@ -4793,7 +4799,7 @@ $('#songClose').onclick=()=>songDlg.close();
 CW=+$('#zoom').value;
 syncHeader();syncBrush();renderGrid();spUI();spHandleRedirect();
 requestAnimationFrame(frame);
-const APP_VERSION='1.7.3';
+const APP_VERSION='1.8.0';
 $('#verLine').textContent='Lightshow Choreographer v'+APP_VERSION;
 /* ---------- set / playlist ---------- */
 var SET=(()=>{const j=LS.get('lsc.set',null);return j&&Array.isArray(j.songs)?{name:j.name||'',auto:j.auto!==false,songs:j.songs,cur:Math.min(j.cur|0,j.songs.length-1)}:{name:'',auto:true,songs:[],cur:-1}})();
