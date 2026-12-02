@@ -186,6 +186,11 @@ dialog::backdrop{background:#000a}
     <div id="brushInfo"></div>
   </section>
   <section>
+    <h3>LED node presets</h3>
+    <div class="chips" id="ledPresetList"></div>
+    <small>For LED bars, strips and blinders: patterns, flashes with the beat or bass / mids / treble, and meters. Hard snaps; soft swells.</small>
+  </section>
+  <section>
     <h3>Node presets</h3>
     <div class="chips" id="nodePresetList"></div>
     <label style="display:block;margin-top:8px"><input type="checkbox" id="recolor"> Stamp in the brush colour</label>
@@ -294,7 +299,7 @@ dialog::backdrop{background:#000a}
         <label><input type="checkbox" id="pxRev"> Reverse</label></div>
       <div class="line" id="pxDirPad" hidden>Travels toward <input type="range" id="pxDir" min="0" max="355" step="5" style="flex:1;min-width:120px"><output id="pxDiro"></output><span id="pxArrows"></span></div>
       <div class="line">React to the music
-        <select id="pxReact"><option value="static">Pattern only</option><option value="beat">Flash with the beat</option><option value="amp">Amplitude (VU meter)</option><option value="freq">Frequency (EQ bars)</option></select></div>
+        <select id="pxReact"><option value="static">Pattern only</option><option value="beat">Flash with the beat · hard</option><option value="beatS">Flash with the beat · soft</option><optgroup label="Flash with the sound"><option value="bass">Flash with bass · hard</option><option value="bassS">Flash with bass · soft</option><option value="mid">Flash with mids · hard</option><option value="midS">Flash with mids · soft</option><option value="treb">Flash with treble · hard</option><option value="trebS">Flash with treble · soft</option></optgroup><optgroup label="Meters"><option value="amp">Amplitude (VU meter)</option><option value="freq">Frequency (EQ bars)</option><option value="vbass">Bass meter · hard</option><option value="vbassS">Bass meter · soft</option><option value="vmid">Mid meter · hard</option><option value="vmidS">Mid meter · soft</option><option value="vtreb">Treble meter · hard</option><option value="vtrebS">Treble meter · soft</option></optgroup></select></div>
       <div class="line" id="pxRateRow">Flashes per beat <select id="pxRate"><option value="1">1</option><option value="2">2</option><option value="4">4</option><option value="8">8</option></select></div>
       <div class="line"><label><input type="checkbox" id="pxGrad"> Gradient to</label><input type="color" id="pxC2" value="#ff2ad4"></div>
       <div id="pxCustomWrap" hidden><div class="line" id="pxFrames"></div><small>Click pixels to switch them on or off. Add frames to step (or, with Softness, fade) through several drawings over the cycle.</small><div class="pxgrid" id="pxCustom"></div>
@@ -2552,7 +2557,57 @@ const BUILTIN_NODE=[
   {name:'Quick flash ×4',cfg:{color:'#ffffff',pct:100,div:4,subs:[sub('#ffffff',100),sub(null,100),sub('#ffffff',100),sub(null,100)]}},
   {name:'Off-beat ×2',cfg:{color:'#ffffff',pct:100,div:2,subs:[sub(null,100),sub('#ffffff',100)]}},
   {name:'Triplet ×3',cfg:{color:'#ffffff',pct:100,div:3,subs:[sub('#ffffff',100),sub('#ffffff',100),sub('#ffffff',100)]}},
+  lp('LED flash with the beat · hard','#ffffff',{pat:'all',react:'beat'}),
+  lp('LED flash with the beat · soft','#ffffff',{pat:'all',react:'beatS',soft:.5,base:.04}),
+  lp('LED flash with bass · hard','#ff2a4a',{pat:'all',react:'bass'}),
+  lp('LED flash with bass · soft','#ff2a4a',{pat:'all',react:'bassS',soft:.5,base:.04}),
+  lp('LED flash with mids · hard','#19e65a',{pat:'all',react:'mid'}),
+  lp('LED flash with mids · soft','#19e65a',{pat:'all',react:'midS',soft:.5,base:.04}),
+  lp('LED flash with treble · hard','#3aa0ff',{pat:'all',react:'treb'}),
+  lp('LED flash with treble · soft','#3aa0ff',{pat:'all',react:'trebS',soft:.5,base:.04}),
+  lp('LED bass meter · hard','#ff2a4a',{pat:'all',react:'vbass'}),
+  lp('LED bass meter · soft','#ff2a4a',{pat:'all',react:'vbassS',soft:.5,base:.04}),
+  lp('LED bass meter from the centre','#ff2a4a',{pat:'all',react:'vbassS',centre:true,soft:.4}),
+  lp('LED mids meter · hard','#19e65a',{pat:'all',react:'vmid'}),
+  lp('LED mids meter · soft','#19e65a',{pat:'all',react:'vmidS',soft:.5,base:.04}),
+  lp('LED mids meter from the centre','#19e65a',{pat:'all',react:'vmidS',centre:true,soft:.4}),
+  lp('LED treble meter · hard','#3aa0ff',{pat:'all',react:'vtreb'}),
+  lp('LED treble meter · soft','#3aa0ff',{pat:'all',react:'vtrebS',soft:.5,base:.04}),
+  lp('LED treble meter from the centre','#3aa0ff',{pat:'all',react:'vtrebS',centre:true,soft:.4}),
+  lp('LED bass flash, centre ripple','#ff2a4a',{pat:'all',react:'bassS',centre:true,stagger:.6,soft:.4}),
+  lp('LED treble sparkle flash','#3aa0ff',{pat:'sparkle',react:'treb'}),
+  lp('LED beat chase flash · hard','#ffffff',{pat:'chase',react:'beat',len:2,span:2}),
+  lp('LED beat breathe · soft','#ffd9a0',{pat:'breathe',react:'beatS',soft:.5,base:.05}),
   ep('Fade out',{shape:'out',span:1}),
+  ep('Pulse · 1 per beat',{shape:'pulse',span:1}),
+  ep('Pulse · 1 per 2 beats',{shape:'pulse',span:2}),
+  ep('Pulse · 4 per beat (fast)',{shape:'pulse',span:1,cycles:4}),
+  ep('Hard pulse ×2 per beat',{shape:'blip',span:1,cycles:2}),
+  ep('Breathe · 2 beats',{shape:'breathe',span:2}),
+  ep('Breathe · 4 beats',{shape:'breathe',span:4}),
+  ep('Breathe · 8 beats',{shape:'breathe',span:8}),
+  ep('Breathe · 4 beats, dim floor 15%',{shape:'breathe',span:4,min:15}),
+  ep('Throb · 1 per beat',{shape:'throb',span:1}),
+  ep('Throb ×2 per beat',{shape:'throb',span:1,cycles:2}),
+  ep('Heartbeat · 1 beat',{shape:'heartbeat',span:1}),
+  ep('Heartbeat · 2 beats',{shape:'heartbeat',span:2}),
+  ep('Blip ×4 (hard)',{shape:'blip',span:1,cycles:4}),
+  ep('Strobe ×8 over a beat (hard)',{shape:'gate',span:1,cycles:8}),
+  ep('Bounce ×2 per beat',{shape:'bounce',span:1,cycles:2}),
+  ep('Flicker · 1 beat',{shape:'flicker',span:1,cycles:4}),
+  ep('Soft decay · 2 beats',{shape:'decay',span:2,cycles:1,min:5}),
+  ep('Slow swell · 8 beats',{shape:'swell',span:8}),
+  ep('Flash decay · 1 beat (hard)',{shape:'decay',span:1,cycles:1}),
+  ep('Fade out · 2 beats',{shape:'out',span:2}),
+  ep('Fade in · 2 beats',{shape:'in',span:2}),
+  ep('Flash with the beat · hard',{shape:'xbeat',span:1}),
+  ep('Flash with the beat · soft',{shape:'xbeatS',span:1}),
+  ep('Flash with bass · hard',{shape:'xbass',span:1}),
+  ep('Flash with bass · soft',{shape:'xbassS',span:1}),
+  ep('Flash with mids · hard',{shape:'xmid',span:1}),
+  ep('Flash with mids · soft',{shape:'xmidS',span:1}),
+  ep('Flash with treble · hard',{shape:'xtreb',span:1}),
+  ep('Flash with treble · soft',{shape:'xtrebS',span:1}),
   ep('Fade in',{shape:'in',span:1}),
   ep('Fade out · 4 beats',{shape:'out',span:4}),
   ep('Fade in · 4 beats',{shape:'in',span:4}),
@@ -2895,7 +2950,9 @@ grid.addEventListener('contextmenu',e=>e.preventDefault());
 /* ---------- presets in sidebar ---------- */
 function renderPresetChips(){
   const mk=(kind,list)=>list.map(p=>`<span class="chip ${armed&&armed.kind===kind&&armed.name===p.name?'on':''}" data-kind="${kind}" data-name="${esc(p.name)}" style="cursor:pointer;border:1px solid var(--line);background:var(--panel2)">${esc(p.name)}${p.builtin?'':'<span class="x" data-del="1">×</span>'}</span>`).join('');
-  $('#nodePresetList').innerHTML=mk('node',allNodePresets());
+  const np=allNodePresets(),isLed=p=>!!(p.cfg&&p.cfg.pix);
+  $('#ledPresetList').innerHTML=mk('node',np.filter(isLed));
+  $('#nodePresetList').innerHTML=mk('node',np.filter(p=>!isLed(p)));
   $('#motionPresetList').innerHTML=mk('motion',allMotionPresets());
 }
 function presetClick(e){
@@ -2911,7 +2968,7 @@ function presetClick(e){
   else armed={kind,name,preset:(kind==='node'?allNodePresets():allMotionPresets()).find(p=>p.name===name)};
   syncBrush();
 }
-$('#nodePresetList').onclick=presetClick;$('#motionPresetList').onclick=presetClick;
+$('#nodePresetList').onclick=presetClick;$('#ledPresetList').onclick=presetClick;$('#motionPresetList').onclick=presetClick;
 
 /* ---------- motion maths ---------- */
 const frac=x=>x-Math.floor(x);
@@ -3119,6 +3176,45 @@ function activePix(r,beat){
   }
   return null;
 }
+/* Frequency groups for 'flash with bass / mid / treble' and the band meters: bass up to ~180 Hz, mids to ~2 kHz, treble above */
+const GROUPS={bass:[0,5],mid:[6,15],treb:[16,23]},GIDX={bass:0,mid:1,treb:2};
+function ensureGrp(){
+  if(feat.grp)return;
+  const n=feat.n,g=new Float32Array(n*3);
+  for(let f=0;f<n;f++)for(const k in GROUPS){const[a,b]=GROUPS[k];let m=0;for(let q=a;q<=b;q++)m=Math.max(m,feat.bands[f*NB+q]);g[f*3+GIDX[k]]=m}
+  const pct=(arr,q)=>{const c=Float32Array.from(arr).sort();return c[Math.min(c.length-1,Math.floor(c.length*q))]};
+  for(let k=0;k<3;k++){
+    const col=new Float32Array(n);for(let f=0;f<n;f++)col[f]=g[f*3+k];
+    const lo=pct(col,.35),hi=pct(col,.97);
+    for(let f=0;f<n;f++)g[f*3+k]=clamp((col[f]-lo)/(hi-lo+1e-6),0,1);
+  }
+  feat.grp=g;
+}
+/* how loud one frequency group is at a beat, 0..1; a beat-driven stand-in plays until the song is analysed */
+function groupLevel(kind,beat){
+  if(feat){
+    ensureGrp();
+    const x=(beatToT(beat)-feat.t0)*feat.fps;if(x<0||x>=feat.n-1)return 0;
+    const i=Math.floor(x),f=x-i,k=GIDX[kind];
+    return feat.grp[i*3+k]*(1-f)+feat.grp[(i+1)*3+k]*f;
+  }
+  const p=frac(beat);
+  if(kind==='bass')return Math.pow(1-p,2);
+  if(kind==='mid')return Math.pow(1-frac((beat-1)/2),2);
+  return .8*Math.pow(1-frac(beat*2),2);
+}
+/* flash level for the flash modes: hard is a snap on and off, soft a smooth swell */
+function flashLevel(kind,beat,hard,rate){
+  if(kind==='beat'){
+    const p=frac(beat*(rate||1));
+    if(hard)return Math.pow(1-p,3);
+    const u=p<.15?p/.15:1-(p-.15)/.85;return u*u*(3-2*u);
+  }
+  const g=groupLevel(kind,beat);
+  if(hard){const t=clamp((g-.5)/.18,0,1);return t*t*(3-2*t)}
+  return Math.pow(g,1.4);
+}
+const FLASH_RE=/^(beat|bass|mid|treb)(S?)$/,VM_RE=/^v(bass|mid|treb)(S?)$/;
 function pixelState(row,n,beat,color,ap){
   const{nx,ny}=pixDims(row),px=ap?ap.pix:null,pat=px?px.pat:'all',react=px?px.react:'static',bphi=beat-Math.floor(beat),len=(px&&px.len)||1,start=ap?ap.start:Math.floor(beat);
   const phi=frac((beat-start)/len+((px&&px.phase)||0)),soft=(px&&px.soft)||0,base=(px&&px.base)||0,gam=px&&px.crv?Math.exp(px.crv/100*.9):1,rs=rowSeed(row);
@@ -3130,7 +3226,7 @@ function pixelState(row,n,beat,color,ap){
       for(let b=0;b<NB;b++){const q=b/NB;BANDS[b]=Math.min(1,Math.pow(1-frac(bphi*(1+Math.floor(q*3)*.5)+q*.5),2)*(1-q*.5)*.9+.08*hash2(b,Math.floor(beat*4)))}
     }else amp=a;
   }
-  const meter=react==='amp'||react==='freq',centre=!!(px&&(px.centre||px.mirror)),stag=(px&&px.stagger)||0,rate=(px&&px.rate)||1;
+  const fm=FLASH_RE.exec(react),vm=VM_RE.exec(react),meter=react==='amp'||react==='freq'||!!vm,centre=!!(px&&(px.centre||px.mirror)),stag=(px&&px.stagger)||0,rate=(px&&px.rate)||1;
   const axisPat=AXIS_PATS.has(pat),symPat=SYM_PATS.has(pat),spatialRev=rev&&(axisPat||meter),timeRev=rev&&!axisPat&&!meter;
   for(let r=0;r<ny;r++)for(let c=0;c<nx;c++){
     const i=r*nx+c,Y=ax.T[i];let X=ax.S[i];
@@ -3138,14 +3234,17 @@ function pixelState(row,n,beat,color,ap){
     if(spatialRev)X=1-X;                  /* reverse: the other way (inward, when combined with Centre outwards) */
     let ph=frac(phi-stag*X);if(timeRev)ph=frac(1-ph);   /* ripple delays the pattern along the direction; reverse plays non-spatial patterns backwards */
     let v;
-    if(react==='amp')v=clamp((amp-X)*nx+.5,0,1);
+    if(vm){const g=groupLevel(vm[1],beat);v=vm[2]?clamp((g-X)*2.5+.5,0,1)*(.35+.65*g):(g>X?1:0)}
+    else if(react==='amp')v=clamp((amp-X)*nx+.5,0,1);
     else if(react==='freq'){
       const t=centre?clamp(X/(1-1/nx),0,1):(nx>1?clamp((X-.5/nx)/(1-1/nx),0,1):0),pos=t*(NB-1),lo=Math.floor(pos),fr=pos-lo;
       const L=BANDS[lo]*(1-fr)+BANDS[Math.min(NB-1,lo+1)]*fr;
       v=ny===1?L:clamp((L-(ny-1-r)/ny)*ny,0,1);
     }else{
       v=patLevel(pat,c,r,nx,ny,ph,seed,px,rs,symPat?ax.S[i]:X,Y);
-      if(react==='beat'){let p=frac(bphi*rate-stag*X);if(timeRev)p=frac(1-p);let e=Math.pow(1-p,3-2.2*soft);if(soft>0)e*=Math.min(1,p/(.02+.25*soft));v*=e}
+      if(fm&&(fm[1]!=='beat'||fm[2])){ /* soft beat flash, and every bass / mid / treble flash */
+        v*=flashLevel(fm[1],stag?beat-stag*X*.5:beat,!fm[2],rate)}
+      else if(react==='beat'){let p=frac(bphi*rate-stag*X);if(timeRev)p=frac(1-p);let e=Math.pow(1-p,3-2.2*soft);if(soft>0)e*=Math.min(1,p/(.02+.25*soft));v*=e}
     }
     lv[i]=v;Xs[i]=X;
   }
@@ -3155,8 +3254,9 @@ function pixelState(row,n,beat,color,ap){
   return{nx,ny,lv,X:Xs,avg:sum/lv.length,max,chk,c1:color,c2:px&&px.c2||null,hue:pat==='rainbow'?phi:null};
 }
 /* Brightness envelopes: a fade out, fade in, pulse and so on over a chosen duration, repeated for a number of cycles. They can run across the following nodes. */
-const ENV_SHAPES=[['out','Fade out'],['in','Fade in'],['out2','Fade out (eased)'],['in2','Fade in (eased)'],['pulse','Pulse (up then down)'],['swell','Swell (smooth)'],['decay','Flash decay'],['gate','On / off']];
-function envValue(e,u){
+const ENV_SHAPES=[['out','Fade out'],['in','Fade in'],['out2','Fade out (eased)'],['in2','Fade in (eased)'],['pulse','Pulse (up then down)'],['swell','Swell (smooth)'],['decay','Flash decay'],['gate','On / off'],['breathe','Breathe (slow in and out)'],['throb','Throb (soft thump)'],['heartbeat','Heartbeat (double beat)'],['blip','Blip (short hard flash)'],['bounce','Bounce'],['flicker','Flicker'],
+  ['xbeat','Flash with the beat · hard'],['xbeatS','Flash with the beat · soft'],['xbass','Flash with the bass · hard'],['xbassS','Flash with the bass · soft'],['xmid','Flash with the mids · hard'],['xmidS','Flash with the mids · soft'],['xtreb','Flash with the treble · hard'],['xtrebS','Flash with the treble · soft']];
+function envValue(e,u,beat){
   const p=frac(u*(e.cycles||1)),mn=(e.min||0)/100;let v;
   switch(e.shape){
     case 'in':v=p;break;
@@ -3166,6 +3266,14 @@ function envValue(e,u){
     case 'swell':v=.5-.5*Math.cos(6.2832*p);break;
     case 'decay':v=Math.exp(-4*p);break;
     case 'gate':v=p<.5?1:0;break;
+    case 'breathe':v=Math.pow(.5-.5*Math.cos(6.2832*p),1.8);break;
+    case 'throb':v=Math.pow(1-Math.abs(2*p-1),2.2);break;
+    case 'heartbeat':v=Math.max(Math.exp(-14*p),.75*Math.exp(-14*Math.abs(frac(p-.22))));break;
+    case 'blip':v=p<.22?1:0;break;
+    case 'bounce':v=Math.abs(Math.sin(3.14159*p));break;
+    case 'flicker':v=.45+.55*hash2(Math.floor(p*24),Math.floor(u*(e.cycles||1)*24+7));break;
+    case 'xbeat':case 'xbeatS':case 'xbass':case 'xbassS':case 'xmid':case 'xmidS':case 'xtreb':case 'xtrebS':{
+      const m=/^x(beat|bass|mid|treb)(S?)$/.exec(e.shape);v=beat==null?.5:flashLevel(m[1],beat,!m[2],1);break}
     default:v=1-p;
   }
   return mn+(1-mn)*v;
@@ -3191,7 +3299,7 @@ function fixtureState(r,beat){
     const px=pixelState(P.rows[r],n,beat,color,activePix(r,beat));
     st.pix=px;st.k=st.k*clamp(px.avg*1.6+px.max*.3,0,1);st.on=px.max>.02;
   }
-  if(st.on){const ae=activeEnv(r,beat);if(ae){const m=envValue(ae.env,(beat-ae.start)/(ae.env.span||1));st.k*=m;if(st.kBase!=null)st.kBase*=m}}
+  if(st.on){const ae=activeEnv(r,beat);if(ae){const m=envValue(ae.env,(beat-ae.start)/(ae.env.span||1),beat);st.k*=m;if(st.kBase!=null)st.kBase*=m}}
   return st;
 }
 
@@ -4155,6 +4263,7 @@ const beatsTxt0=v=>v+' beat'+(+v===1?'':'s');
 function drawEnvPrev(e){
   const c=$('#envPrev'),x=c.getContext('2d'),W=c.width,H=c.height;
   x.clearRect(0,0,W,H);x.strokeStyle='#242a38';x.lineWidth=1;x.strokeRect(.5,.5,W-1,H-1);
+  if(/^x/.test(e.shape)){x.fillStyle='#8c93a6';x.font='12px sans-serif';x.fillText('Follows the song’s '+(e.shape.includes('beat')?'beat':'sound')+' live',10,H/2+4);return}
   x.strokeStyle='#ffd58a';x.lineWidth=2;x.beginPath();
   for(let i=0;i<=240;i++){const u=Math.min(.9999,i/240),y=H-4-envValue(e,u)*(H-8);i?x.lineTo(4+i/240*(W-8),y):x.moveTo(4,y)}
   x.stroke();
@@ -4208,10 +4317,10 @@ function renderCustom(){
 const beatsTxt=v=>v+' beat'+(+v===1?'':'s');
 function refreshPix(){
   const row=P.rows[E.r],isP=!!PIX[row.type];$('#edPixSec').hidden=!isP;if(!isP)return;
-  const n=edNode(),p=Object.assign({},PX_DEF,n.pix||{}),meter=p.react==='amp'||p.react==='freq';
+  const n=edNode(),p=Object.assign({},PX_DEF,n.pix||{}),meter=p.react==='amp'||p.react==='freq'||VM_RE.test(p.react);
   $('#pxPats').innerHTML=PAT_LIST.map(([k,l])=>`<button class="chip${p.pat===k?' on':''}" data-p="${k}">${l}</button>`).join('');
   $('#pxReact').value=p.react;$('#pxRate').value=String(p.rate||1);
-  $('#pxPatRow').hidden=meter;$('#pxRateRow').hidden=p.react!=='beat';
+  $('#pxPatRow').hidden=meter;$('#pxRateRow').hidden=p.react!=='beat'&&p.react!=='beatS';
   $('#pxTiming').hidden=meter;$('#pxDirRow').hidden=false;$('#pxDirPad').hidden=!p.world;
   $('#pxBlockRow').hidden=meter||!BLOCKY.includes(p.pat);$('#pxSeg').value=String(p.seg||4);
   const sv=(sel,val,txt)=>{$(sel).value=val;$(sel+'o').textContent=txt};
@@ -4232,6 +4341,8 @@ function refreshPix(){
     (p.pat==='breathe'&&!p.stagger)?'Breathe looks the same forwards and backwards, so Reverse only changes which way a Ripple travels. Raise Ripple, then Direction and Centre outwards decide how it spreads along the light.':
     ((p.pat==='gradient'||p.pat==='rainbow')&&p.react==='static')?'Direction, Centre outwards and Reverse choose how the colours run along the light. Add Flash with the beat and Ripple to animate it.':
     (!AXIS_PATS.has(p.pat)&&!SYM_PATS.has(p.pat)&&!p.stagger&&p.react==='static')?'This pattern changes over time but not along the light, so Direction and Centre outwards ripple it only when Ripple is above 0. Reverse plays it backwards.':
+    (FLASH_RE.test(p.react)&&p.react!=='beat')?'The pattern flashes with the beat or the chosen part of the song (bass, mids or treble). Hard snaps on and off; soft swells and fades. Ripple above 0 sends it along the direction.':
+    VM_RE.test(p.react)?'A meter that fills along the light with how loud the bass, mids or treble are. Hard lights whole nodes; soft fades the top edge.':
     p.react==='beat'?'The pattern flashes in time with the beat. Ripple above 0 sends the flash along the direction.':
     (p.span||1)>1?`This pattern runs for ${beatsTxt(p.span)} across the following nodes on this row; each node keeps its own colour and brightness.`:'';
 }
@@ -4582,7 +4693,7 @@ $('#songClose').onclick=()=>songDlg.close();
 CW=+$('#zoom').value;
 syncHeader();syncBrush();renderGrid();spUI();spHandleRedirect();
 requestAnimationFrame(frame);
-const APP_VERSION='1.4.1';
+const APP_VERSION='1.4.2';
 $('#verLine').textContent='Lightshow Choreographer v'+APP_VERSION;
 window.__app={get P(){return P},PAT_LIST,AXIS_PATS,SYM_PATS,STATIC_PATS,envValue,activeEnv,aimDir,barNoOf:b=>barNo(b),sizeOf,pixCol,hslHex,hexMix,beatToT:b=>beatToT(b),seek:b=>seek(b),audio:()=>audioEl,get win(){return[WS,WE]},get feat(){return feat},fixtureState,pixelState,aimTarget,renderVideo:(o,onProg)=>renderVideo(o,{cancelled:false},onProg||(()=>{})),
   frameURL:(beat,w,h,fx)=>{const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d'),sc=makeScene();
