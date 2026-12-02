@@ -12,6 +12,8 @@ This repository builds the **Windows desktop app**. Installed copies update them
 
 The app checks for updates when it starts and every few hours. When a new version has downloaded it asks whether to restart and install it. You can also use **Help → Check for updates**.
 
+If an automatic update ever fails, the app tells you and offers the installer to download. **Help → Show the update log** opens a log of exactly what the updater did, and **Help → Download the latest installer** opens the newest release. Installing a newer installer over the top keeps your saved shows.
+
 ## Spotify song search
 
 1. Go to <https://developer.spotify.com/dashboard> and create an app.

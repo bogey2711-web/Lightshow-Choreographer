@@ -56,12 +56,13 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;overflow-y:auto
 .pxgrid button{aspect-ratio:1;padding:0;border-radius:4px;min-width:0;background:#121620}
 .pxgrid button.on{background:#ffe9a8;border-color:#fff}
 .cells{display:flex;flex:none}
+#edPixSec .mctrls{grid-template-columns:76px 1fr 64px}
 .label .rm{display:none;padding:0 6px;line-height:1.3}
 .label:hover .rm{display:block}
 .corner{color:var(--dim);font-size:11px;z-index:6}
 .dot{width:10px;height:10px;border-radius:50%;flex:none;background:#778}
 .t-moving{background:#7aa2ff}.t-par{background:#ff9f43}.t-ellip{background:#e8e8ff;border-radius:2px}.t-fresnel{background:#ffd27a}
-.t-bar{background:#5be0c4;border-radius:2px;width:14px;height:6px}.t-strobe{background:#fff;border-radius:2px}.t-blinder{background:#ffe9b0;border-radius:3px;width:14px}.t-ledblind{background:repeating-linear-gradient(90deg,#ffe9b0 0 3px,#6b5b2e 3px 4px);border-radius:2px;width:14px;height:10px}.t-laser{background:#3dff6a;transform:rotate(45deg);border-radius:1px}
+.t-bar{background:#5be0c4;border-radius:2px;width:14px;height:6px}.t-strobe{background:#fff;border-radius:2px}.t-blinder{background:#ffe9b0;border-radius:3px;width:14px}.t-strip{background:linear-gradient(90deg,#ff2ad4,#3aa0ff);border-radius:3px;height:5px;width:16px}.t-ledblind{background:repeating-linear-gradient(90deg,#ffe9b0 0 3px,#6b5b2e 3px 4px);border-radius:2px;width:14px;height:10px}.t-laser{background:#3dff6a;transform:rotate(45deg);border-radius:1px}
 .hcell{flex:none;width:var(--cw);display:flex;align-items:center;justify-content:center;border-right:1px solid var(--line);border-bottom:1px solid var(--line);cursor:pointer;color:var(--dim);font-size:10px;user-select:none}
 .hcell b{color:var(--text);font-size:12px}
 .hcell:hover{background:#1d2230}
@@ -194,6 +195,7 @@ dialog::backdrop{background:#000a}
     <div class="line"><select id="rigSel"></select><button id="loadRig">Load setup</button></div>
     <div class="line"><select id="addType"></select><button id="addFix">+ Add fixture</button></div>
   </section>
+  <section class="help" style="border:0;padding-bottom:0"><small id="verLine"></small></section>
   <section class="help">
     <h3>Controls</h3>
     Click a fixture name: set its position, height and aim<br>
@@ -252,12 +254,28 @@ dialog::backdrop{background:#000a}
       <h4>LED pixels</h4>
       <canvas id="pxPrev" width="320" height="96" style="width:100%;max-width:320px;background:#05060a;border-radius:6px"></canvas>
       <div id="pxPatRow"><div class="pats" id="pxPats"></div></div>
+      <div class="mctrls" id="pxSliders">
+        <label><span>Softness</span><input type="range" id="pxSoft" min="0" max="100"><output id="pxSofto"></output></label>
+        <label id="pxTailRow"><span>Tail</span><input type="range" id="pxTail" min="0" max="100"><output id="pxTailo"></output></label>
+        <label><span>Base glow</span><input type="range" id="pxBase" min="0" max="60"><output id="pxBaseo"></output></label>
+        <label><span>Curve</span><input type="range" id="pxCrv" min="-100" max="100"><output id="pxCrvo"></output></label>
+      </div>
+      <div class="mctrls" id="pxTiming">
+        <label><span>Cycle</span><input type="range" id="pxLen" min="0.25" max="32" step="0.25"><output id="pxLeno"></output></label>
+        <label><span>Lasts</span><input type="range" id="pxSpan" min="0.25" max="64" step="0.25"><output id="pxSpano"></output></label>
+        <label><span>Start at</span><input type="range" id="pxPhase" min="0" max="100"><output id="pxPhaseo"></output></label>
+      </div>
+      <div class="line" id="pxBlockRow">Segments <select id="pxSeg"><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="6">6</option><option value="8">8</option></select>
+        <small>Each step lights one segment. Changing this sets one step per beat; use Cycle for the length of a full lap.</small></div>
+      <div class="line" id="pxDirRow">Direction <select id="pxDirMode"><option value="local">Along the fixture</option><option value="world">Relative to the stage</option></select>
+        <label><input type="checkbox" id="pxRev"> Reverse</label></div>
+      <div class="line" id="pxDirPad" hidden>Travels toward <input type="range" id="pxDir" min="0" max="355" step="5" style="flex:1;min-width:120px"><output id="pxDiro"></output><span id="pxArrows"></span></div>
       <div class="line">React to the music
         <select id="pxReact"><option value="static">Pattern only</option><option value="beat">Flash with the beat</option><option value="amp">Amplitude (VU meter)</option><option value="freq">Frequency (EQ bars)</option></select></div>
       <div class="line" id="pxRateRow">Flashes per beat <select id="pxRate"><option value="1">1</option><option value="2">2</option><option value="4">4</option><option value="8">8</option></select></div>
       <div class="line" id="pxMirrorRow"><label><input type="checkbox" id="pxMirror"> Mirror from the centre</label></div>
       <div class="line"><label><input type="checkbox" id="pxGrad"> Gradient to</label><input type="color" id="pxC2" value="#ff2ad4"></div>
-      <div id="pxCustomWrap" hidden><small>Click pixels to switch them on or off.</small><div class="pxgrid" id="pxCustom"></div>
+      <div id="pxCustomWrap" hidden><div class="line" id="pxFrames"></div><small>Click pixels to switch them on or off. Add frames to step (or, with Softness, fade) through several drawings over the cycle.</small><div class="pxgrid" id="pxCustom"></div>
         <div class="line"><button id="pxFill">All on</button><button id="pxClear">All off</button><button id="pxInv">Invert</button></div></div>
       <small id="pxNote"></small>
     </section>
@@ -294,7 +312,22 @@ dialog::backdrop{background:#000a}
         <label><span>Rows</span><input type="range" id="fxNy" step="1"><output id="fxNyo"></output></label>
         <label><span>Angle</span><input type="range" id="fxAng" step="5"><output id="fxAngo"></output></label>
       </div>
-      <small>How many LED nodes run along the length and across the width, and the angle the fixture is mounted at. Set each beat's pattern in the node editor (Ctrl + click).</small>
+      <div class="mctrls" id="fxSizeBox">
+        <label class="chk"><input type="checkbox" id="fxAutoSz"> Automatic size (grows with the node count)</label>
+        <label><span>Width</span><input type="range" id="fxSw" min="0.1" max="8" step="0.05"><output id="fxSwo"></output></label>
+        <label><span>Depth</span><input type="range" id="fxSh" min="0.05" max="3" step="0.05"><output id="fxSho"></output></label>
+      </div>
+      <div class="mctrls" id="fxStripBox">
+        <label><span>Length</span><input type="range" id="fxLen" min="0.5" max="24" step="0.5"><output id="fxLeno"></output></label>
+        <label><span>Direction</span><input type="range" id="fxSa" min="-90" max="90" step="5"><output id="fxSao"></output></label>
+        <label><span>Upright</span><input type="range" id="fxSe" min="0" max="90" step="5"><output id="fxSeo"></output></label>
+      </div>
+      <div class="line" id="fxDiffRow">Diffuser <select id="fxDiff"><option value="none">Crisp LEDs</option><option value="frosted">Frosted (soft cells)</option><option value="opal">Opal (smooth)</option></select></div>
+      <small>Nodes along the length and across the width, the angle it is mounted at, and its real size. For a strip: its length and which way it runs (direction turns it across the stage toward the back; upright stands it up). Set each beat's pattern in the node editor (Ctrl + click).</small>
+    </section>
+    <section id="fxScaleSec">
+      <h4>Size</h4>
+      <div class="mctrls"><label><span>Scale</span><input type="range" id="fxFsc" min="50" max="300" step="5"><output id="fxFsco"></output></label></div>
     </section>
     <section id="fxBeamSec">
       <h4>Beam</h4>
@@ -2305,10 +2338,11 @@ const TYPES={
   strobe:{name:'Strobe'},
   blinder:{name:'Blinder'},
   ledblind:{name:'LED Blinder'},
+  strip:{name:'LED Strip'},
   laser:{name:'Laser',mover:true},
 };
 /* Pixel fixtures: a grid of LED nodes (nx across, ny deep) with its own pattern and music-reactive modes. */
-const PIX={bar:{nx:10,ny:1,maxx:32,maxy:8},ledblind:{nx:4,ny:4,maxx:16,maxy:16}};
+const PIX={bar:{nx:10,ny:1,maxx:32,maxy:8},ledblind:{nx:4,ny:4,maxx:16,maxy:16},strip:{nx:48,ny:1,maxx:240,maxy:1}};
 const pixDims=r=>({nx:r.nx||PIX[r.type].nx,ny:r.ny||PIX[r.type].ny});
 /* Stage geometry (metres): x across (±8 deck), y up, z depth from front edge (0) to back wall (10). */
 const LIM={
@@ -2337,7 +2371,9 @@ function defaultAim(pl,x,z,type){
 function makeFixture(type,pl,x,z,h){
   const L=LIM[pl],side=pl==='left'||pl==='right';
   const r={type,name:'',pl,x:side?0:x,z:isTruss(pl)?L.z:z,h:clamp(h==null?L.def:h,L.min,L.max)};
-  r.aim=defaultAim(pl,x,r.z,type);return r;
+  r.aim=defaultAim(pl,x,r.z,type);r.seed=Math.floor(Math.random()*1e6);
+  if(type==='strip'){const sd=pl==='left'||pl==='right';r.len=sd?6:isTruss(pl)?10:8;r.sa=0;r.se=sd?90:0}
+  return r;
 }
 /* Rigs are built from mirrored groups so left and right always match. xs = distances from centre line, c = add a centre fixture. */
 const RIGS={
@@ -2349,6 +2385,7 @@ const RIGS={
     {t:'laser',pl:'t2',h:11,xs:[7]},
     {t:'par',pl:'side',h:3.5,zs:[4]},
     {t:'par',pl:'floor',h:.3,xs:[3,6.5]},
+    {t:'strip',pl:'floor',h:.12,c:1,ex:{len:12}},
   ]},
   arena:{name:'Arena rock',groups:[
     {t:'blinder',pl:'t0',h:6,xs:[2,5.5]},
@@ -2359,6 +2396,8 @@ const RIGS={
     {t:'moving',pl:'side',h:4,zs:[3]},
     {t:'laser',pl:'side',h:6.5,zs:[6]},
     {t:'par',pl:'floor',h:.3,xs:[2.5,6.5]},
+    {t:'strip',pl:'t2',h:11.8,c:1,ex:{len:14}},
+    {t:'strip',pl:'side',h:4.3,zs:[5],ex:{len:7,se:90}},
   ]},
   theatre:{name:'Theatre stage',groups:[
     {t:'fresnel',pl:'t0',h:5,xs:[2,5.5]},
@@ -2384,15 +2423,17 @@ const RIGS={
     {t:'ledblind',pl:'t2',h:10,xs:[4.5]},
     {t:'bar',pl:'floor',h:.2,xs:[4]},
     {t:'strobe',pl:'floor',h:.3,xs:[1.5]},
+    {t:'strip',pl:'floor',h:.12,c:1,ex:{len:10}},
   ]},
 };
+const mkf=(g,pl,x,z)=>{const f=makeFixture(g.t,pl,x,z,g.h);if(g.ex)Object.assign(f,g.ex);return f};
 function buildRig(key){
   const rows=[];
   RIGS[key].groups.forEach(g=>{
-    if(g.pl==='side'){['left','right'].forEach(pl=>(g.zs||[4]).forEach(z=>rows.push(makeFixture(g.t,pl,0,z,g.h))))}
+    if(g.pl==='side'){['left','right'].forEach(pl=>(g.zs||[4]).forEach(z=>rows.push(mkf(g,pl,0,z))))}
     else{
       const xs=(g.xs||[]).slice().sort((a,b)=>a-b);
-      [...xs.slice().reverse().map(v=>-v),...(g.c?[0]:[]),...xs].forEach(x=>rows.push(makeFixture(g.t,g.pl,x,9,g.h)));
+      [...xs.slice().reverse().map(v=>-v),...(g.c?[0]:[]),...xs].forEach(x=>rows.push(mkf(g,g.pl,x,9)));
     }
   });
   rows.sort((a,b)=>PL_ORDER.indexOf(a.pl)-PL_ORDER.indexOf(b.pl));
@@ -2409,6 +2450,7 @@ function normRows(rows){
     if(typeof r.x!=='number')r.x=n>1?Math.round((-7+14*i/(n-1))*2)/2:0;
     if(typeof r.z!=='number')r.z=r.pl==='floor'?9:isTruss(r.pl)?L.z:4;
     if(!r.aim||typeof r.aim.pan!=='number')r.aim=defaultAim(r.pl,r.x,r.z,r.type);
+    if(r.seed==null)r.seed=Math.floor(Math.random()*1e6);
   });
   return rows;
 }
@@ -2430,7 +2472,35 @@ const BUILTIN_MOTION=[
   {name:'Random jumps · 4 beats',m:{type:'random',cx:0,cy:0,sx:80,sy:50,cycles:4,span:4,reverse:false}},
 ];
 const sub=(c,p)=>({color:c,pct:p});
+const lp=(name,color,o)=>({name,cfg:{color,pct:100,div:1,subs:null,pix:Object.assign({pat:'all',react:'static',rate:1,mirror:false,c2:null,custom:null,soft:0,tail:.4,base:0,len:1,span:1,phase:0,rev:false,world:false,dir:0,seg:4,crv:0},o)}});
 const BUILTIN_NODE=[
+  lp('LED block steps ×2','#ffffff',{pat:'blocks',seg:2,len:2,span:2}),
+  lp('LED block steps ×3','#ffffff',{pat:'blocks',seg:3,len:3,span:3}),
+  lp('LED block steps ×4','#ffffff',{pat:'blocks',seg:4,len:4,span:4}),
+  lp('LED block steps ×6, 2 per beat','#3aa0ff',{pat:'blocks',seg:6,len:3,span:3}),
+  lp('LED block steps ×8 (2 bars)','#ff2ad4',{pat:'blocks',seg:8,len:8,span:8}),
+  lp('LED fade blocks ×4','#ffd9a0',{pat:'fadeblocks',seg:4,len:4,span:4,soft:.4}),
+  lp('LED dim steps','#3aa0ff',{pat:'dimsteps',seg:4,len:4,span:4,soft:.3}),
+  lp('LED soft glow wave','#ff7ab8',{pat:'glow',len:4,span:4,soft:.4,base:.08}),
+  lp('LED aurora','#19e65a',{pat:'aurora',len:8,span:8,soft:.5,c2:'#3aa0ff'}),
+  lp('LED soft chase','#ffffff',{pat:'softchase',len:2,span:2,soft:.3,base:.05}),
+  lp('LED candle flicker','#ffb81c',{pat:'candle',len:2,span:2,soft:.3,base:.15}),
+  lp('LED shimmer','#ffffff',{pat:'shimmer',len:2,span:2,soft:.3,base:.1}),
+  lp('LED swell','#ffd9a0',{pat:'swell',len:4,span:4,soft:.4}),
+  lp('LED ramp sweep','#8a3dff',{pat:'ramp',len:2,span:2,soft:.3}),
+  lp('LED chase → (stage right)','#ffffff',{pat:'chase',world:true,dir:0}),
+  lp('LED chase ← (stage left)','#ffffff',{pat:'chase',world:true,dir:180}),
+  lp('LED rise ↑ (world)','#3aa0ff',{pat:'comet',world:true,dir:90,len:2,span:2,soft:.3,tail:.6}),
+  lp('LED fall ↓ (world)','#ff2ad4',{pat:'comet',world:true,dir:270,len:2,span:2,soft:.3,tail:.6}),
+  lp('LED 4-beat sweep','#ffffff',{pat:'chase',len:4,span:4,soft:.2}),
+  lp('LED slow fill (4 beats)','#19e65a',{pat:'fill',len:4,span:4,soft:.2}),
+  lp('LED breathe (2 beats)','#ffd9a0',{pat:'breathe',len:2,span:2,soft:.4,base:.05}),
+  {name:'LED soft comet',cfg:{color:'#3aa0ff',pct:100,div:1,subs:null,pix:{pat:'comet',react:'static',rate:1,mirror:false,c2:'#ff2ad4',custom:null,soft:.5,tail:.7,base:.05}}},
+  {name:'LED scanner',cfg:{color:'#ff2a2a',pct:100,div:1,subs:null,pix:{pat:'scanner',react:'static',rate:1,mirror:false,c2:null,custom:null,soft:.3,tail:.5,base:0}}},
+  {name:'LED breathe',cfg:{color:'#ffd9a0',pct:100,div:1,subs:null,pix:{pat:'breathe',react:'static',rate:1,mirror:false,c2:null,custom:null,soft:.4,base:.1}}},
+  {name:'LED rainbow',cfg:{color:'#ffffff',pct:100,div:1,subs:null,pix:{pat:'rainbow',react:'static',rate:1,mirror:false,c2:null,custom:null,soft:.3,base:0}}},
+  {name:'LED twinkle',cfg:{color:'#ffffff',pct:100,div:1,subs:null,pix:{pat:'twinkle',react:'static',rate:1,mirror:false,c2:null,custom:null,soft:.2,base:0}}},
+  {name:'LED soft EQ',cfg:{color:'#19e65a',pct:100,div:1,subs:null,pix:{pat:'all',react:'freq',rate:1,mirror:false,c2:'#ff2a2a',custom:null,soft:.5,base:.04}}},
   {name:'LED chase',cfg:{color:'#ffffff',pct:100,div:1,subs:null,pix:{pat:'chase',react:'static',rate:1,mirror:false,c2:null,custom:null}}},
   {name:'LED flash on beat',cfg:{color:'#ffffff',pct:100,div:1,subs:null,pix:{pat:'all',react:'beat',rate:1,mirror:false,c2:null,custom:null}}},
   {name:'LED flash ×4',cfg:{color:'#ffffff',pct:100,div:1,subs:null,pix:{pat:'all',react:'beat',rate:4,mirror:false,c2:null,custom:null}}},
@@ -2544,9 +2614,9 @@ function setDiv(n,d){
   n.subs=Array.from({length:d},(_,i)=>old?clone(old[Math.floor(i/d*old.length)]):{color:n.color,pct:n.pct});
   n.div=d;
 }
-const MAXSPAN=32;
+const MAXSPAN=64;
 function covered(r,b){
-  for(let s=b-1;s>=Math.max(0,b-MAXSPAN+1);s--){const n=P.grid[r][s];if(n&&n.motion&&s+n.motion.span>b)return true}
+  for(let s=b-1;s>=Math.max(0,b-MAXSPAN+1);s--){const n=P.grid[r][s];if(n&&((n.motion&&s+n.motion.span>b)||(n.pix&&(n.pix.span||1)>1&&s+n.pix.span>b)))return true}
   return false;
 }
 function stampNode(r,b,preset){
@@ -2622,12 +2692,12 @@ function paintCell(r,b){
       if(n.pct!==100)html=`<i>${n.pct}</i>`;
     }
     if(n.motion){cls+=' hm';html+=`<b class="mk">${MOTION_TYPES[n.motion.type][1]}${n.motion.span>1?'→':''}</b>`}
-    if(n.pix)html+='<b class="mk">▦</b>';
+    if(n.pix)html+=`<b class="mk">▦${(n.pix.span||1)>1?'→':''}</b>`;
   }
   if(covered(r,b))cls+=' mc';
   el.className=cls;el.style.background=bg;el.innerHTML=html;
 }
-function paintRange(r,b){const n=getN(r,b);const end=Math.min(P.beats,b+(n&&n.motion?Math.ceil(n.motion.span):1)+1);for(let k=b;k<end;k++)paintCell(r,k)}
+function paintRange(r,b){const n=getN(r,b);const end=Math.min(P.beats,b+Math.ceil(n?Math.max(n.motion?n.motion.span:1,n.pix?(n.pix.span||1):1):1)+1);for(let k=b;k<end;k++)paintCell(r,k)}
 function paintAfter(r,b){for(let k=b;k<Math.min(P.beats,b+MAXSPAN+1);k++)paintCell(r,k)}
 
 /* mouse interaction */
@@ -2747,7 +2817,8 @@ $('#nodePresetList').onclick=presetClick;$('#motionPresetList').onclick=presetCl
 /* ---------- motion maths ---------- */
 const frac=x=>x-Math.floor(x);
 const rnd=n=>frac(Math.sin(n*127.1+311.7)*43758.5453)*2-1;
-function motionPos(m,u){
+function motionPos(m,u,seed){
+  seed=seed||0;
   u=clamp(u,0,1);if(m.reverse)u=1-u;
   const ph=u*m.cycles,a=2*Math.PI*ph;let x=0,y=0;
   switch(m.type){
@@ -2759,61 +2830,109 @@ function motionPos(m,u){
     case 'bounce':x=1-4*Math.abs(frac(ph)-.5)-0;x=-x;break;
     case 'line':{const f=u>=1?1:frac(ph);x=2*f-1;break}
     case 'tramp':{const f=u>=1?1:frac(ph);y=2*f-1;break}
-    case 'random':{const s=Math.floor(ph);x=rnd(s*2+1);y=rnd(s*2+2);break}
+    case 'random':{const s=Math.floor(ph);x=rnd(seed*.0137+s*2+1);y=rnd(seed*.0137+s*2+2);break}
   }
   return{pan:clamp(m.cx+x*m.sx,-100,100),tilt:clamp(m.cy+y*m.sy,-100,200)};
 }
 let motIdx=null;
 const buildMotionIdx=()=>P.grid.map(row=>Object.keys(row).filter(k=>row[k]&&row[k].motion).map(Number).sort((a,b)=>a-b));
 function moverPos(r,beat){
-  const row=P.grid[r],bi=Math.min(Math.floor(beat),P.beats-1);let hold=null;
+  const row=P.grid[r],bi=Math.min(Math.floor(beat),P.beats-1);let hold=null,hs=0;
   if(motIdx){
     /* during a render: binary search the row's motion starts instead of scanning back to beat 0 */
     const st=motIdx[r];let lo=0,hi=st.length-1,at=-1;
     while(lo<=hi){const mid=(lo+hi)>>1;if(st[mid]<=bi){at=mid;lo=mid+1}else hi=mid-1}
     for(let i=at;i>=0;i--){
       const s0=st[i],m=row[s0].motion;
-      if(s0+m.span>beat)return motionPos(m,(beat-s0)/m.span);
-      if(!hold)hold=m;
+      if(s0+m.span>beat)return motionPos(m,(beat-s0)/m.span,rowSeed(P.rows[r])+s0*31);
+      if(!hold){hold=m;hs=s0}
       if(s0<bi-MAXSPAN)break;
     }
   }else{
     for(let s=bi;s>=0;s--){
       const n=row[s];
-      if(n&&n.motion){const m=n.motion;if(s+m.span>beat)return motionPos(m,(beat-s)/m.span);if(!hold)hold=m}
+      if(n&&n.motion){const m=n.motion;if(s+m.span>beat)return motionPos(m,(beat-s)/m.span,rowSeed(P.rows[r])+s*31);if(!hold){hold=m;hs=s}}
     }
   }
-  return hold?motionPos(hold,1):{pan:P.rows[r].aim.pan,tilt:P.rows[r].aim.tilt};
+  return hold?motionPos(hold,1,rowSeed(P.rows[r])+hs*31):{pan:P.rows[r].aim.pan,tilt:P.rows[r].aim.tilt};
 }
 /* ---- LED pixel fixtures: patterns, beat reaction and audio analysis ---- */
-const PAT_LIST=[['all','All on'],['alt','Alternate'],['altflip','Alternate flip'],['chase','Chase'],['bounce','Ping-pong'],['fill','Fill up'],['unfill','Drain'],['center','Centre out'],['edges','Edges in'],['wave','Wave'],['sparkle','Sparkle'],['checker','Checker'],['rows','Rows down'],['border','Border'],['ring','Ring pulse'],['cross','Cross'],['diag','Diagonal sweep'],['spiral','Spiral'],['custom','Custom']];
+const PAT_LIST=[['all','All on'],['blocks','Block steps'],['fadeblocks','Fade blocks'],['dimsteps','Dim steps'],['alt','Alternate'],['altflip','Alternate flip'],['chase','Chase'],['comet','Comet'],['softchase','Soft chase'],['scanner','Scanner'],['bounce','Ping-pong'],['fill','Fill up'],['unfill','Drain'],['center','Centre out'],['edges','Edges in'],['swell','Swell'],['wave','Wave'],['glow','Soft glow wave'],['aurora','Aurora'],['ramp','Ramp sweep'],['breathe','Breathe'],['candle','Candle flicker'],['shimmer','Shimmer'],['twinkle','Twinkle'],['sparkle','Sparkle'],['gradient','Colour gradient'],['rainbow','Rainbow'],['checker','Checker'],['rows','Rows down'],['border','Border'],['ring','Ring pulse'],['cross','Cross'],['diag','Diagonal sweep'],['spiral','Spiral'],['custom','Custom']];
 const hash2=(a,b)=>frac(Math.sin(a*12.9898+b*78.233)*43758.5453);
-function patLevel(pat,c,r,nx,ny,phi,seed,custom){
-  const x=(c+.5)/nx,y=(r+.5)/ny,cx=x-.5,cy=y-.5;
+/* every fixture has its own random seed, so random patterns and moves differ from light to light */
+const rowSeed=row=>row.seed==null?(row.seed=Math.floor(Math.random()*1e6)):row.seed;
+const smooth01=t=>t*t*(3-2*t);
+/* custom drawings can have several frames that the pattern steps (or fades) through over its cycle */
+function customLevel(px,X,Y,phi){
+  const cu=px.custom;if(!cu)return 1;
+  const frames=cu.frames||(cu.d?[cu.d]:null);if(!frames||!frames.length)return 1;
+  const cc=Math.min(cu.w-1,Math.floor(X*cu.w)),rr=Math.min(cu.h-1,Math.floor(Y*cu.h)),idx=rr*cu.w+cc,nf=frames.length;
+  if(nf===1)return frames[0][idx]?1:0;
+  const t=phi*nf,i=Math.floor(t)%nf,f=t-Math.floor(t),a=frames[i][idx]?1:0,b=frames[(i+1)%nf][idx]?1:0,w=px.soft>0?smooth01(f):0;
+  return a*(1-w)+b*w;
+}
+/* X runs along the pattern's direction and Y across it (0..1): along the fixture by default, or along a direction fixed to the stage */
+function patLevel(pat,c,r,nx,ny,phi,seed,px,rs,X,Y){
+  const cx=X-.5,cy=Y-.5,xp=X*nx-.5,tail=px&&px.tail,tl=Math.max(1.5,(tail==null?.4:tail)*nx*.8),N=Math.max(2,(px&&px.seg)||4);
   switch(pat){
     case 'alt':return(c+r)%2===0?1:0;
     case 'altflip':return(c+r+(phi<.5?0:1))%2===0?1:0;
-    case 'chase':{const p=phi*(nx+2)-1;return Math.max(0,1-Math.abs(c-p)/1.6)}
-    case 'bounce':{const t=phi<.5?phi*2:2-phi*2,p=t*(nx-1);return Math.max(0,1-Math.abs(c-p)/1.3)}
-    case 'fill':return clamp((phi-c/nx)*nx,0,1);
-    case 'unfill':return 1-clamp((phi-c/nx)*nx,0,1);
+    case 'blocks':{const si=Math.min(N-1,Math.floor(X*N));return si===Math.floor(phi*N)%N?1:0}
+    case 'fadeblocks':{const si=Math.min(N-1,Math.floor(X*N));let dd=Math.abs(si-phi*N);dd=Math.min(dd,N-dd);return smooth01(Math.max(0,1-dd))}
+    case 'dimsteps':{const si=Math.min(N-1,Math.floor(X*N)),act=Math.floor(phi*N)%N;return 1-(((si-act)%N+N)%N)/N}
+    case 'chase':{const p=phi*(nx+2)-1;return Math.max(0,1-Math.abs(xp-p)/1.6)}
+    case 'comet':{const d=phi*(nx+tl)-xp-.5;return d<0?0:Math.exp(-d*3/tl)}
+    case 'softchase':return Math.exp(-Math.pow((X-(phi*1.5-.25))/.2,2));
+    case 'scanner':{const t=phi<.5?phi*2:2-phi*2,p=t*(nx-1),d=(p-xp)*(phi<.5?1:-1);return d<-.6?0:d<0?1+d/.6:Math.exp(-d*3/tl)}
+    case 'bounce':{const t=phi<.5?phi*2:2-phi*2,p=t*(nx-1);return Math.max(0,1-Math.abs(xp-p)/1.3)}
+    case 'fill':return clamp((phi-(X-.5/nx))*nx,0,1);
+    case 'unfill':return 1-clamp((phi-(X-.5/nx))*nx,0,1);
     case 'center':return clamp((phi*1.1-Math.abs(cx)*2)*nx*.7+.5,0,1);
     case 'edges':return clamp((Math.abs(cx)*2-(1-phi*1.1))*nx*.7+.5,0,1);
-    case 'wave':return .5+.5*Math.sin(6.2832*(x*1.5-phi*2));
-    case 'sparkle':return hash2(c*7+r*13,seed)>.55?1:0;
+    case 'swell':return clamp(1-Math.abs(cx)*1.6,0,1)*(.5-.5*Math.cos(6.2832*phi));
+    case 'wave':return .5+.5*Math.sin(6.2832*(X*1.5-phi*2));
+    case 'glow':return Math.pow(.5+.5*Math.sin(6.2832*(X-phi)),1.5);
+    case 'aurora':return clamp(.5+.28*Math.sin(6.2832*(X*1.3-phi))+.22*Math.sin(6.2832*(X*2.1+phi*1.7)+rs*.01),0,1);
+    case 'ramp':return 1-frac(X-phi);
+    case 'breathe':return .5-.5*Math.cos(6.2832*phi);
+    case 'candle':return clamp(.62+.38*Math.sin(6.2832*(phi*3+hash2(c*3+rs*.013,r+1)))*Math.sin(6.2832*(phi*5+hash2(c+7+rs*.021,r+3))),0,1);
+    case 'shimmer':return .55+.45*Math.sin(6.2832*(phi*4+hash2(c*5+rs*.011,r*3)));
+    case 'twinkle':return Math.pow(Math.max(0,Math.sin(6.2832*(phi*2+hash2(c*3+1+rs*.0173,r*5+2+rs*.0311)))),3);
+    case 'sparkle':return hash2(c*7+r*13+rs*.0137,seed)>.55?1:0;
     case 'checker':return(Math.floor(c/2)+Math.floor(r/2))%2===0?1:0;
-    case 'rows':return clamp((phi-r/ny)*ny,0,1);
+    case 'rows':return clamp((phi-(Y-.5/ny))*ny,0,1);
     case 'border':return(c===0||c===nx-1||r===0||r===ny-1)?1:0;
     case 'ring':return Math.max(0,1-Math.abs(Math.hypot(cx*2,cy*2)/1.4142-phi)*4);
     case 'cross':return(Math.abs(c-(nx-1)/2)<=.5||Math.abs(r-(ny-1)/2)<=.5)?1:0;
-    case 'diag':return Math.max(0,1-Math.abs((x+y)/2-phi)*5);
+    case 'diag':return Math.max(0,1-Math.abs((X+Y)/2-phi)*5);
     case 'spiral':return Math.max(0,1-frac(frac(Math.atan2(cy,cx)/6.2832+.5+Math.hypot(cx,cy)*1.5)-phi+1)*4);
-    case 'custom':{
-      if(!custom||!custom.d)return 1;
-      const cc=Math.min(custom.w-1,Math.floor(x*custom.w)),rr=Math.min(custom.h-1,Math.floor(y*custom.h));return custom.d[rr*custom.w+cc]?1:0;
-    }
-    default:return 1;
+    case 'custom':return customLevel(px,X,Y,phi);
+    default:return 1;   /* all, gradient, rainbow: full level; the colour does the work */
   }
+}
+/* Node positions along and across a pattern direction. Local: along the fixture. World: along an angle on the stage as the audience
+   sees it (0 = toward stage right, 90 = up), taking into account how the fixture is turned. */
+const axCache=new Map();
+function nodeAxes(row,nx,ny,dir){
+  const strip=row.type==='strip',z=strip?{w:row.len||4,h:.05}:sizeOf(row);
+  const key=dir==null?'L|'+nx+'|'+ny:[nx,ny,dir,strip?[row.len,row.sa,row.se].join(','):[row.ang||0,z.w.toFixed(2),z.h.toFixed(2)].join(',')].join('|');
+  let a=axCache.get(key);if(a)return a;
+  const n=nx*ny,S=new Float32Array(n),T=new Float32Array(n);
+  if(dir==null){for(let r=0;r<ny;r++)for(let c=0;c<nx;c++){S[r*nx+c]=(c+.5)/nx;T[r*nx+c]=(r+.5)/ny}}
+  else{
+    const th=dir*Math.PI/180,ct=Math.cos(th),st=Math.sin(th),sr=new Float32Array(n),tr=new Float32Array(n);
+    let ca=1,sa2=0,d3=null,smin=1e9,smax=-1e9,tmin=1e9,tmax=-1e9;
+    if(strip){const sa=(row.sa||0)*Math.PI/180,se=(row.se||0)*Math.PI/180;d3=[Math.cos(se)*Math.cos(sa),Math.sin(se)]}
+    else{const ang=(row.ang||0)*Math.PI/180;ca=Math.cos(ang);sa2=Math.sin(ang)}
+    for(let r=0;r<ny;r++)for(let c=0;c<nx;c++){
+      const lx=((c+.5)/nx-.5)*z.w,ly=((r+.5)/ny-.5)*z.h;
+      const wx=strip?lx*d3[0]:lx*ca-ly*sa2,wy=strip?lx*d3[1]:-(lx*sa2+ly*ca),i=r*nx+c,s=wx*ct+wy*st,t=-wx*st+wy*ct;
+      sr[i]=s;tr[i]=t;if(s<smin)smin=s;if(s>smax)smax=s;if(t<tmin)tmin=t;if(t>tmax)tmax=t;
+    }
+    const ds=smax-smin,dt=tmax-tmin;
+    for(let i=0;i<n;i++){S[i]=ds>1e-6?(sr[i]-smin)/ds:.5;T[i]=dt>1e-6?(tr[i]-tmin)/dt:.5}
+  }
+  a={S,T};if(axCache.size>300)axCache.clear();axCache.set(key,a);return a;
 }
 /* audio features: loudness and 24 log-spaced frequency bands at 50 frames a second, computed once when an audio file loads */
 const NB=24;let feat=null,featP=null;
@@ -2874,28 +2993,56 @@ function featAt(t,out){
   return feat.amp[i]*(1-f)+feat.amp[i+1]*f;
 }
 const BANDS=new Float32Array(NB);
-function pixelState(row,n,beat,color){
-  const{nx,ny}=pixDims(row),px=n&&n.pix,pat=px?px.pat:'all',react=px?px.react:'static',phi=beat-Math.floor(beat);
-  const seed=Math.floor(beat)*7+Math.floor(phi*6)*17,lv=new Float32Array(nx*ny);let sum=0,max=0,chk=0,amp=0;
+function boxPass(src,dst,nx,ny,rx,ry){
+  for(let r=0;r<ny;r++)for(let c=0;c<nx;c++){
+    let sum=0,n=0;
+    for(let dr=-ry;dr<=ry;dr++){const rr=r+dr;if(rr<0||rr>=ny)continue;for(let dc=-rx;dc<=rx;dc++){const cc=c+dc;if(cc<0||cc>=nx)continue;sum+=src[rr*nx+cc];n++}}
+    dst[r*nx+c]=sum/n;
+  }
+}
+/* softness: spreads each node's light into its neighbours, like a diffuser */
+function blurLv(lv,nx,ny,soft){
+  const rx=Math.round(soft*Math.max(1,nx*.12)),ry=ny>1?Math.round(soft*Math.max(0,ny*.2)):0;
+  if(rx<1&&ry<1)return;
+  const tmp=new Float32Array(lv.length);boxPass(lv,tmp,nx,ny,rx,ry);boxPass(tmp,lv,nx,ny,rx,ry);
+}
+/* the pattern in force at a beat: a node's own, or one from an earlier node whose 'lasts' span still covers it */
+function activePix(r,beat){
+  const row=P.grid[r],bi=Math.min(Math.floor(beat),P.beats-1);
+  for(let s=bi;s>=Math.max(0,bi-MAXSPAN);s--){
+    const n=row[s];
+    if(n&&n.pix){if(s+(n.pix.span||1)>beat)return{pix:n.pix,start:s};if(s===bi)return null}
+  }
+  return null;
+}
+function pixelState(row,n,beat,color,ap){
+  const{nx,ny}=pixDims(row),px=ap?ap.pix:null,pat=px?px.pat:'all',react=px?px.react:'static',bphi=beat-Math.floor(beat),len=(px&&px.len)||1,start=ap?ap.start:Math.floor(beat);
+  const phi=frac((beat-start)/len+((px&&px.phase)||0)),soft=(px&&px.soft)||0,base=(px&&px.base)||0,gam=px&&px.crv?Math.exp(px.crv/100*.9):1,rs=rowSeed(row);
+  const seed=Math.floor(beat)*7+Math.floor(bphi*6)*17,lv=new Float32Array(nx*ny),ax=nodeAxes(row,nx,ny,px&&px.world?(px.dir||0):null),rev=!!(px&&px.rev);let amp=0;
   if(react==='amp'||react==='freq'){
     const a=featAt(beatToT(beat),BANDS);
     if(a===null){ /* no audio analysed yet: a beat-driven stand-in so the pattern still moves */
-      amp=Math.pow(1-phi,2)*.85+.1;
-      for(let b=0;b<NB;b++){const q=b/NB;BANDS[b]=Math.min(1,Math.pow(1-frac(phi*(1+Math.floor(q*3)*.5)+q*.5),2)*(1-q*.5)*.9+.08*hash2(b,Math.floor(beat*4)))}
+      amp=Math.pow(1-bphi,2)*.85+.1;
+      for(let b=0;b<NB;b++){const q=b/NB;BANDS[b]=Math.min(1,Math.pow(1-frac(bphi*(1+Math.floor(q*3)*.5)+q*.5),2)*(1-q*.5)*.9+.08*hash2(b,Math.floor(beat*4)))}
     }else amp=a;
   }
-  const env=react==='beat'?Math.pow(1-frac(phi*(px.rate||1)),3):1,mirror=!!(px&&px.mirror);
+  let env=1;
+  if(react==='beat'){const p=frac(bphi*(px.rate||1));env=Math.pow(1-p,3-2.2*soft);if(soft>0)env*=Math.min(1,p/(.02+.25*soft))}
+  const mirror=!!(px&&px.mirror);
   for(let r=0;r<ny;r++)for(let c=0;c<nx;c++){
-    let v;
+    let v;const i=r*nx+c;
     if(react==='amp'){const d=mirror?Math.abs(c-(nx-1)/2)/(nx/2):(c+.5)/nx;v=clamp((amp-d)*nx+.5,0,1)}
     else if(react==='freq'){
       const pos=(mirror?Math.abs(c-(nx-1)/2)/Math.max(.5,(nx-1)/2):(nx>1?c/(nx-1):0))*(NB-1),lo=Math.floor(pos),fr=pos-lo;
       const L=BANDS[lo]*(1-fr)+BANDS[Math.min(NB-1,lo+1)]*fr;
       v=ny===1?L:clamp((L-(ny-1-r)/ny)*ny,0,1);
-    }else{v=patLevel(pat,c,r,nx,ny,phi,seed,px&&px.custom);if(react==='beat')v*=env}
-    const i=r*nx+c;lv[i]=v;sum+=v;if(v>max)max=v;chk+=v*(i+1);
+    }else{v=patLevel(pat,c,r,nx,ny,phi,seed,px,rs,rev?1-ax.S[i]:ax.S[i],ax.T[i]);if(react==='beat')v*=env}
+    lv[i]=v;
   }
-  return{nx,ny,lv,avg:sum/(nx*ny),max,chk,c1:color,c2:px&&px.c2||null};
+  if(soft>0)blurLv(lv,nx,ny,soft);
+  let sum=0,max=0,chk=0;
+  for(let i=0;i<lv.length;i++){let v=lv[i];if(gam!==1)v=Math.pow(v,gam);if(base>0&&v<base)v=base;lv[i]=v;sum+=v;if(v>max)max=v;chk+=v*(i+1)}
+  return{nx,ny,lv,avg:sum/lv.length,max,chk,c1:color,c2:px&&px.c2||null,hue:pat==='rainbow'?phi:null};
 }
 function fixtureState(r,beat){
   const bi=Math.floor(beat),n=bi>=0&&bi<P.beats?P.grid[r][bi]:null;
@@ -2904,10 +3051,10 @@ function fixtureState(r,beat){
     if(n.div>1){const s=n.subs[Math.min(n.div-1,Math.floor((beat-bi)*n.div))];color=s.color;pct=s.pct}
     else{color=n.color;pct=n.pct}
   }
-  const st={on:!!color&&pct>0,color,k:pct/100,pan:P.rows[r].aim.pan,tilt:P.rows[r].aim.tilt};
+  const st={on:!!color&&pct>0,color,k:pct/100,kBase:pct/100,pan:P.rows[r].aim.pan,tilt:P.rows[r].aim.tilt};
   if(TYPES[P.rows[r].type].mover){const p=moverPos(r,beat);st.pan=p.pan;st.tilt=p.tilt}
   if(PIX[P.rows[r].type]&&st.on){
-    const px=pixelState(P.rows[r],n,beat,color);
+    const px=pixelState(P.rows[r],n,beat,color,activePix(r,beat));
     st.pix=px;st.k=st.k*clamp(px.avg*1.6+px.max*.3,0,1);st.on=px.max>.02;
   }
   return st;
@@ -2941,8 +3088,8 @@ function aimTarget(row,pan,tilt){
   return[F[0]+m[0]/ml*20,F[1]+m[1]/ml*20,F[2]+m[2]/ml*20];
 }
 /* Optics: half-angle of the beam in degrees (small = spot, large = area wash) and how soft its edge is (0 hard .. 1 very soft). */
-const SPREAD={moving:5,par:22,ellip:12,fresnel:28,bar:30,blinder:42,ledblind:45,strobe:45};
-const SOFT={moving:.25,par:.5,ellip:.12,fresnel:.9,bar:.6,blinder:.75,ledblind:.8,strobe:.6};
+const SPREAD={moving:5,par:22,ellip:12,fresnel:28,bar:30,blinder:42,ledblind:45,strip:60,strobe:45};
+const SOFT={moving:.25,par:.5,ellip:.12,fresnel:.9,bar:.6,blinder:.75,ledblind:.8,strip:1,strobe:.6};
 const spreadOf=r=>r.spread!=null?r.spread:SPREAD[r.type];
 const softOf=r=>r.soft!=null?r.soft:SOFT[r.type];
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
@@ -3064,7 +3211,7 @@ const CROWD=(()=>{let x=12345;const r=()=>(x=(x*1664525+1013904223)>>>0)/4294967
 /* A scene owns the cached static layers (set, props, crowd) and beam geometry for one output size. The preview and the video renderer each have their own. */
 const makeScene=()=>({key:'',bg:document.createElement('canvas'),crowd:document.createElement('canvas'),geo:new Map(),fx:{}});
 function sceneStatic(sc,W,H,d,clean){
-  const sig=P.rows.map(r=>r.pl+':'+r.x+':'+r.z+':'+r.h).join('|'),key=[W,H,d,clean?1:0,sig].join('#');
+  const sig=P.rows.map(r=>r.pl+':'+r.x+':'+r.z+':'+r.h+':'+(r.len||'')+':'+(r.sa||0)+':'+(r.se||0)).join('|'),key=[W,H,d,clean?1:0,sig].join('#');
   if(sc.key===key)return;
   sc.key=key;sc.geo.clear();layoutCam(W,H);
   sc.bg.width=Math.round(W*d);sc.bg.height=Math.round(H*d);
@@ -3107,6 +3254,7 @@ function sceneStatic(sc,W,H,d,clean){
   const zs=new Set([3,7]);P.rows.forEach(r=>{if(r.pl==='left'||r.pl==='right')zs.add(r.z)});
   ['left','right'].forEach(k=>zs.forEach(z=>towerRun(ctx,LIM[k].x,z,8.6)));
   for(const r of P.rows){
+    if(r.type==='strip'){const[A,B]=stripEnds(r);wline(ctx,A,B,'#141824',4.5);wline(ctx,A,B,'#2a3042',1.2);continue}
     if(isTruss(r.pl)){const L=LIM[r.pl],top=th[r.pl]-.15,bot=r.h+.35;if(top>bot+.05)wline(ctx,[r.x,top,L.z],[r.x,bot,L.z],'#2d3444',2.2)}
     else if(r.pl==='floor'){const p=proj(r.x,r.h,r.z),m=iso(p[2]);ctx.fillStyle='#202637';ctx.fillRect(p[0]-.35*m,p[1]+.05*m,.7*m,.12*m)}
   }
@@ -3124,16 +3272,65 @@ function rrect(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,
 function housing(ctx,y0,y1){const g=ctx.createLinearGradient(0,y0,0,y1);g.addColorStop(0,'#515a70');g.addColorStop(.3,'#2c3241');g.addColorStop(1,'#0b0d12');return g}
 /* A lamp drawn as the real object: housing, yoke or clamp, lens, and a glow around the lens when it is lit. The barrel points along the beam. */
 const hexMix=(a,b,t)=>{const p=rgb(a),q=rgb(b);return '#'+[0,1,2].map(i=>Math.round(p[i]+(q[i]-p[i])*t).toString(16).padStart(2,'0')).join('')};
-function pixGrid(ctx,st,nx,ny,x0,y0,w,h){
+function hslHex(h,sat,l){
+  h=((h%360)+360)%360;const a=sat*Math.min(l,1-l),f=n=>{const k=(n+h/30)%12;return Math.round(255*(l-a*Math.max(-1,Math.min(k-3,9-k,1)))).toString(16).padStart(2,'0')};
+  return '#'+f(0)+f(8)+f(4);
+}
+const pixCol=(px,c,nx)=>px.hue!=null?hslHex((c+.5)/nx*300+px.hue*360,1,.5):px.c2?hexMix(px.c1,px.c2,nx>1?c/(nx-1):0):px.c1;
+/* physical size in metres; automatic size grows with the node count, or set it by hand */
+function autoSize(r){
+  const d=pixDims(r);
+  return r.type==='bar'?{w:clamp(d.nx*.1+.1,.3,10),h:clamp(.08+d.ny*.06,.08,2)}:{w:d.nx*.1+.1,h:d.ny*.1+.1};
+}
+const sizeOf=r=>r.sw!=null?{w:r.sw,h:r.sh!=null?r.sh:autoSize(r).h}:autoSize(r);
+function stripEnds(r){
+  const C=fixPos(r),sa=(r.sa||0)*Math.PI/180,se=(r.se||0)*Math.PI/180,L=(r.len||4)/2,d=[Math.cos(se)*Math.cos(sa),Math.sin(se),Math.cos(se)*Math.sin(sa)];
+  return[[C[0]-d[0]*L,C[1]-d[1]*L,C[2]-d[2]*L],[C[0]+d[0]*L,C[1]+d[1]*L,C[2]+d[2]*L]];
+}
+/* diff: 'none' crisp LEDs, 'frosted' soft glowing cells, 'opal' a continuous smooth surface */
+function pixGrid(ctx,st,nx,ny,x0,y0,w,h,diff){
   const pix=st.on&&st.pix&&st.pix.nx===nx&&st.pix.ny===ny?st.pix:null,cw=w/nx,ch=h/ny,glow=nx*ny<=96;
   ctx.fillStyle='#07080c';ctx.fillRect(x0,y0,w,h);
+  if(diff==='opal'){
+    for(let r=0;r<ny;r++){
+      const g=ctx.createLinearGradient(x0,0,x0+w,0);
+      for(let c=0;c<nx;c++){const v=pix?pix.lv[r*nx+c]:0;g.addColorStop((c+.5)/nx,v>.02?rgba(pix?pixCol(pix,c,nx):(st.color||'#ffffff'),.1+.9*v):'#141821')}
+      ctx.fillStyle=g;ctx.fillRect(x0+.5,y0+r*ch+.5,w-1,Math.max(.5,ch-1));
+    }
+    if(pix&&glow)for(let r=0;r<ny;r++)for(let c=0;c<nx;c++){const v=pix.lv[r*nx+c];if(v>.25){ctx.save();ctx.globalCompositeOperation='lighter';glowDot(ctx,x0+(c+.5)*cw,y0+(r+.5)*ch,Math.max(cw,ch)*2,pixCol(pix,c,nx),.35*v);ctx.restore()}}
+    return;
+  }
+  const soft=diff==='frosted';
   for(let r=0;r<ny;r++)for(let c=0;c<nx;c++){
-    const v=pix?pix.lv[r*nx+c]:0,col=pix&&pix.c2?hexMix(pix.c1,pix.c2,nx>1?c/(nx-1):0):(st.color||'#ffffff'),x=x0+c*cw,y=y0+r*ch;
-    ctx.fillStyle=v>.02?rgba(col,.12+.88*v):'#141821';ctx.fillRect(x+.5,y+.5,Math.max(.5,cw-1),Math.max(.5,ch-1));
-    if(glow&&v>.25){ctx.save();ctx.globalCompositeOperation='lighter';glowDot(ctx,x+cw/2,y+ch/2,Math.max(cw,ch)*1.5,col,.45*v);ctx.restore()}
+    const v=pix?pix.lv[r*nx+c]:0,col=pix?pixCol(pix,c,nx):(st.color||'#ffffff'),x=x0+c*cw,y=y0+r*ch,gap=soft?.2:.5;
+    ctx.fillStyle=v>.02?rgba(col,soft?.1+.72*v:.12+.88*v):'#141821';ctx.fillRect(x+gap,y+gap,Math.max(.5,cw-gap*2),Math.max(.5,ch-gap*2));
+    if(glow&&v>.25){ctx.save();ctx.globalCompositeOperation='lighter';glowDot(ctx,x+cw/2,y+ch/2,Math.max(cw,ch)*(soft?2.6:1.5),col,(soft?.5:.45)*v);ctx.restore()}
   }
 }
-function drawFixture(ctx,t,fx,fy,sc,st,ang,mount,sel,flash,row){
+/* LED strip: a continuous glowing line, plus a soft wash of light from points along it */
+function stripLight(L,sc,row,st,F,T,o){
+  const px=st.pix;if(!px)return;
+  const[A,B]=stripEnds(row),nx=px.nx,k0=st.kBase==null?1:st.kBase,a=proj(A[0],A[1],A[2]),b=proj(B[0],B[1],B[2]),slen=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  const lvAt=u=>{const x=u*nx-.5,i=Math.floor(x),f=x-i;return px.lv[clamp(i,0,nx-1)]*(1-f)+px.lv[clamp(i+1,0,nx-1)]*f};
+  const colAt=u=>pixCol(px,Math.min(nx-1,Math.floor(u*nx)),nx);
+  const M=clamp(Math.round(slen/4),6,o.stripRes||110),thick=Math.max(2,CAM.K*.045*((a[2]+b[2])/2));
+  L.lineCap='round';
+  for(const[w,al] of [[thick*3.4,.16],[thick,.9]]){
+    L.lineWidth=w;
+    for(let i=0;i<M;i++){
+      const u0=i/M,u1=(i+1)/M,um=(u0+u1)/2,lv=lvAt(um);if(lv<.02)continue;
+      L.strokeStyle=rgba(colAt(um),al*lv*k0);L.beginPath();L.moveTo(a[0]+(b[0]-a[0])*u0,a[1]+(b[1]-a[1])*u0);L.lineTo(a[0]+(b[0]-a[0])*u1,a[1]+(b[1]-a[1])*u1);L.stroke();
+    }
+  }
+  const ns=o.stripWash||3;
+  for(let j=0;j<ns;j++){
+    const u=(j+.5)/ns,lv=lvAt(u);if(lv<.03)continue;
+    const S=[A[0]+(B[0]-A[0])*u,A[1]+(B[1]-A[1])*u,A[2]+(B[2]-A[2])*u],Ti=[T[0]+S[0]-F[0],T[1]>.3?T[1]+S[1]-F[1]:0,T[2]+S[2]-F[2]];
+    const g=coneGeom(sc,S,Ti,60,1,o.nr,true);if(g)paintCone(L,g,colAt(u),clamp(lv,0,1)*k0*1.4/ns,o.boost);
+  }
+}
+function drawFixture(ctx,t,fx,fy,sc,st,ang,mount,sel,flash,row,ps){
+  sc=sc*(row&&row.fsc||1);
   const on=st.on,col=st.color,k=st.k;
   ctx.save();ctx.translate(fx,fy);ctx.scale(sc,sc);ctx.lineCap='round';ctx.lineJoin='round';
   const md=mount==='bottom'?[0,1]:mount==='left'?[-1,0]:mount==='right'?[1,0]:[0,-1],nv=[-md[1],md[0]];
@@ -3146,11 +3343,11 @@ function drawFixture(ctx,t,fx,fy,sc,st,ang,mount,sel,flash,row){
   const hang=()=>{ctx.strokeStyle='#323a4d';ctx.lineWidth=3.2;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(md[0]*15,md[1]*15);ctx.stroke();ctx.fillStyle='#3d4559';ctx.fillRect(md[0]*15-4.5,md[1]*15-4.5,9,9);ctx.fillStyle='#5b6584';ctx.beginPath();ctx.arc(0,0,2.6,0,7);ctx.fill()};
   let lx=0;
   if(t==='bar'||t==='ledblind'){
-    const d=row?pixDims(row):PIX[t],bar=t==='bar',bw=bar?68:44,bh=bar?clamp(6+d.ny*4,10,34):clamp(44*d.ny/d.nx,16,44);
+    const d=row?pixDims(row):PIX[t],z=row?sizeOf(row):autoSize({type:t,nx:PIX[t].nx,ny:PIX[t].ny}),bar=t==='bar',bw=Math.max(14,z.w*CAM.K*(ps||1)/sc),bh=Math.max(8,z.h*iso(ps||1)/sc);
     ctx.rotate((row&&row.ang||0)*Math.PI/180);
     ctx.fillStyle=housing(ctx,-bh/2,bh/2);rrect(ctx,-bw/2,-bh/2,bw,bh,2.5);ctx.fill();ctx.strokeStyle='#5a6482';ctx.lineWidth=.8;ctx.stroke();
     ctx.fillStyle='#323a4d';ctx.fillRect(-bw*.38,-bh/2-5,5,5);ctx.fillRect(bw*.38-5,-bh/2-5,5,5);
-    pixGrid(ctx,st,d.nx,d.ny,-bw/2+2.5,-bh/2+2.5,bw-5,bh-5);
+    pixGrid(ctx,st,d.nx,d.ny,-bw/2+2.5,-bh/2+2.5,bw-5,bh-5,(row&&row.diff)||(bar?'none':'frosted'));
   }else if(t==='strobe'){
     ctx.fillStyle=housing(ctx,-9,9);rrect(ctx,-17,-9,34,18,2);ctx.fill();ctx.strokeStyle='#5a6482';ctx.lineWidth=.8;ctx.stroke();
     ctx.fillStyle='#090b10';ctx.fillRect(-14,-6,28,12);const hot=on&&flash;
@@ -3227,7 +3424,7 @@ function renderScene(ctx,sc,W,H,beat,tMs,o){
   ctx.drawImage(sc.bg,0,0,W,H);
   const flash=Math.floor(tMs/60)%2===0,items=P.rows.map((row,i)=>{
     const st=fixtureState(i,beat);
-    if(i===o.preview&&!st.on){st.on=true;st.color='#ffffff';st.k=.6;if(PIX[row.type]){const d=pixDims(row);st.pix={nx:d.nx,ny:d.ny,lv:new Float32Array(d.nx*d.ny).fill(1),avg:1,max:1,chk:0,c1:'#ffffff',c2:null}}}
+    if(i===o.preview&&!st.on){st.on=true;st.color='#ffffff';st.k=.6;st.kBase=.6;if(PIX[row.type]){const d=pixDims(row);st.pix={nx:d.nx,ny:d.ny,lv:new Float32Array(d.nx*d.ny).fill(1),avg:1,max:1,chk:0,c1:'#ffffff',c2:null}}}
     return{row,i,st,F:fixPos(row),T:aimTarget(row,st.pan,st.tilt)};
   });
   /* the LED wall picks up the average colour of what is lit */
@@ -3248,6 +3445,7 @@ function renderScene(ctx,sc,W,H,beat,tMs,o){
   for(const {row,st,F,T} of items){
     if(!st.on)continue;
     const t=row.type,c=st.color,k=st.k,Fs=proj(F[0],F[1],F[2]);
+    if(t==='strip'){stripLight(LC,sc,row,st,F,T,o);continue}
     if(t==='laser'){
       const d=[T[0]-F[0],T[1]-F[1],T[2]-F[2]],len=Math.hypot(d[0],d[1],d[2])||1,u=[d[0]/len,d[1]/len,d[2]/len],nr=o.rays,dots=[];
       LC.lineCap='round';LC.beginPath();
@@ -3277,9 +3475,10 @@ function renderScene(ctx,sc,W,H,beat,tMs,o){
   ctx.globalCompositeOperation='source-over';
   ctx.drawImage(sc.crowd,0,0,W,H);
   items.slice().sort((a,b)=>b.F[2]-a.F[2]).forEach(({row,st,F,T,i})=>{
+    if(row.type==='strip'){if(i===o.preview){const q=proj(F[0],F[1],F[2]);ctx.strokeStyle='#6aa8ff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(q[0],q[1],14,0,7);ctx.stroke()}return}
     const p=proj(F[0],F[1],F[2]),d=[T[0]-F[0],T[1]-F[1],T[2]-F[2]],l=Math.hypot(d[0],d[1],d[2])||1;
     const q=proj(F[0]+d[0]/l*3,F[1]+d[1]/l*3,F[2]+d[2]/l*3),mount=isTruss(row.pl)?'top':row.pl==='floor'?'bottom':row.pl;
-    drawFixture(ctx,row.type,p[0],p[1],clamp(CAM.K*p[2]/50,.5,1.5),st,Math.atan2(q[1]-p[1],q[0]-p[0]),mount,i===o.preview,flash,row);
+    drawFixture(ctx,row.type,p[0],p[1],clamp(CAM.K*p[2]/50,.5,1.5),st,Math.atan2(q[1]-p[1],q[0]-p[0]),mount,i===o.preview,flash,row,p[2]);
   });
   if(o.flare){
     ctx.globalCompositeOperation='screen';
@@ -3324,7 +3523,7 @@ function postFX(ctx,W,H,sc,n){
 /* live preview: cached layers, adaptive beam detail, no per-frame shadow blur */
 const previewScene=makeScene(),pv={nr:7};
 function drawStage(beat,t){
-  renderScene(sctx,previewScene,SW,SH,beat,t,{d:dpr,clean:false,nr:pv.nr,boost:1,rays:9,preview:previewIdx});
+  renderScene(sctx,previewScene,SW,SH,beat,t,{d:dpr,clean:false,nr:pv.nr,boost:1,rays:9,preview:previewIdx,stripRes:110,stripWash:3});
 }
 
 /* ---------- transport ---------- */
@@ -3652,12 +3851,22 @@ function refreshFix(){
   setRange('#fxPan',-100,100,row.aim.pan,false);
   setRange('#fxTilt',-100,200,row.aim.tilt,false);
   $('#fxTiltL').textContent=fl?'Tilt up':'Forward';
-  $('#fxPixSec').hidden=!PIX[row.type];
+  const pxT=!!PIX[row.type],strip=row.type==='strip';
+  $('#fxPixSec').hidden=!pxT;$('#fxScaleSec').hidden=pxT;
+  $('#fxSizeBox').hidden=!pxT||strip;$('#fxStripBox').hidden=!strip;$('#fxDiffRow').hidden=strip;
+  $('#fxAng').parentNode.hidden=strip;$('#fxNy').parentNode.hidden=strip;
+  if(!pxT){setRange('#fxFsc',50,300,Math.round((row.fsc||1)*100),false);$('#fxFsco').textContent=Math.round((row.fsc||1)*100)+'%'}
+  if(strip){setRange('#fxLen',.5,24,row.len||4,false,' m');setRange('#fxSa',-90,90,row.sa||0,false);$('#fxSao').textContent=(row.sa||0)+'°';setRange('#fxSe',0,90,row.se||0,false);$('#fxSeo').textContent=(row.se||0)+'°'}
+  if(pxT&&!strip){
+    const z=sizeOf(row),auto=row.sw==null;$('#fxAutoSz').checked=auto;
+    setRange('#fxSw',.1,8,z.w,auto,' m');setRange('#fxSh',.05,3,z.h,auto,' m');
+    $('#fxDiff').value=row.diff||(row.type==='ledblind'?'frosted':'none');
+  }
   if(PIX[row.type]){
     const d=pixDims(row),pm=PIX[row.type];
     setRange('#fxNx',1,pm.maxx,d.nx,false);setRange('#fxNy',1,pm.maxy,d.ny,false);setRange('#fxAng',-180,180,row.ang||0,false);$('#fxAngo').textContent=(row.ang||0)+'°';
   }
-  const lz=row.type==='laser';$('#fxBeamSec').hidden=lz;
+  const lz=row.type==='laser'||strip;$('#fxBeamSec').hidden=lz;
   if(!lz){
     const sp=spreadOf(row),sf=softOf(row);
     $('#fxSpr').value=sp;$('#fxSpro').textContent=sp+'°';$('#fxSft').value=Math.round(sf*100);$('#fxSfto').textContent=Math.round(sf*100)+'%';
@@ -3673,11 +3882,11 @@ function updateLabel(r){
   row.querySelector('.label span').textContent=P.rows[r].name;row.querySelector('.dot').className='dot t-'+P.rows[r].type;
 }
 $('#fxName').oninput=e=>{P.rows[FX].name=e.target.value;updateLabel(FX);$('#fxTitle').textContent=e.target.value;save()};
-$('#fxType').onchange=e=>{P.rows[FX].type=e.target.value;updateLabel(FX);refreshFix();save()};
+$('#fxType').onchange=e=>{const r=P.rows[FX];r.type=e.target.value;if(r.type==='strip'&&!r.len){r.len=8;r.sa=0;r.se=(r.pl==='left'||r.pl==='right')?90:0}updateLabel(FX);refreshFix();save()};
 $('#fxPl').onchange=e=>{
   const r=P.rows[FX],pl=e.target.value,L=LIM[pl];r.pl=pl;r.h=clamp(r.h,L.min,L.max);
   r.z=isTruss(pl)?L.z:pl==='floor'?clamp(9,L.zmin,L.zmax):clamp(r.z>=L.zmin&&r.z<=L.zmax&&r.z<9?r.z:4,L.zmin,L.zmax);
-  r.x=XMAX[pl]?clamp(r.x,-XMAX[pl],XMAX[pl]):0;r.aim=defaultAim(pl,r.x,r.z,r.type);refreshFix();save();
+  r.x=XMAX[pl]?clamp(r.x,-XMAX[pl],XMAX[pl]):0;r.aim=defaultAim(pl,r.x,r.z,r.type);if(r.type==='strip')r.se=(pl==='left'||pl==='right')?90:0;refreshFix();save();
 };
 [['#fxX',r=>r,'x'],['#fxZ',r=>r,'z'],['#fxH',r=>r,'h'],['#fxPan',r=>r.aim,'pan'],['#fxTilt',r=>r.aim,'tilt']].forEach(([sel,obj,k])=>{
   $(sel).oninput=e=>{
@@ -3685,6 +3894,10 @@ $('#fxPl').onchange=e=>{
     obj(r)[k]=v;refreshFix();save();
   };
 });
+$('#fxAutoSz').onchange=e=>{const r=P.rows[FX];if(e.target.checked){delete r.sw;delete r.sh}else{const z=sizeOf(r);r.sw=z.w;r.sh=z.h}refreshFix();save()};
+[['#fxSw','sw'],['#fxSh','sh'],['#fxLen','len'],['#fxSa','sa'],['#fxSe','se']].forEach(([sel,k])=>{$(sel).oninput=e=>{P.rows[FX][k]=+e.target.value;refreshFix();save()}});
+$('#fxFsc').oninput=e=>{P.rows[FX].fsc=+e.target.value/100;refreshFix();save()};
+$('#fxDiff').onchange=e=>{P.rows[FX].diff=e.target.value;save()};
 [['#fxNx','nx'],['#fxNy','ny'],['#fxAng','ang']].forEach(([sel,k])=>{$(sel).oninput=e=>{P.rows[FX][k]=+e.target.value;refreshFix();save()}});
 $('#fxSpr').oninput=e=>{P.rows[FX].spread=+e.target.value;refreshFix();save()};
 $('#fxSft').oninput=e=>{P.rows[FX].soft=+e.target.value/100;refreshFix();save()};
@@ -3692,7 +3905,7 @@ $('#fxReset').onclick=()=>{const r=P.rows[FX];r.aim=defaultAim(r.pl,r.x,r.z,r.ty
 $('#fxMirror').onclick=()=>{
   const r=P.rows[FX],c=clone(r);
   c.x=-r.x;if(r.pl==='left')c.pl='right';else if(r.pl==='right')c.pl='left';
-  c.aim.pan=-r.aim.pan;c.name=r.name+' (mirror)';
+  c.aim.pan=-r.aim.pan;c.name=r.name+' (mirror)';c.seed=Math.floor(Math.random()*1e6);
   const g=clone(P.grid[FX]);for(const k in g)if(g[k].motion)g[k].motion.cx=-g[k].motion.cx;
   const at=FX+1;P.rows.splice(at,0,c);P.grid.splice(at,0,g);undoStack=[];renderGrid();save();openFix(at);
   toast('Added a mirrored copy on the opposite side, including its lighting.');
@@ -3792,47 +4005,86 @@ $('#mBox').addEventListener('input',e=>{
 });
 /* LED pixel editor */
 let pxTimer=0;
-const ensurePix=n=>n.pix||(n.pix={pat:'all',react:'static',rate:1,mirror:false,c2:null,custom:null});
-const tidyPix=n=>{const p=n.pix;if(p&&p.pat==='all'&&p.react==='static'&&!p.c2)n.pix=null};
-function renderCustom(){
-  const row=P.rows[E.r],d=pixDims(row),p=ensurePix(edNode());
-  if(!p.custom||p.custom.w!==d.nx||p.custom.h!==d.ny){
-    const old=p.custom,nd=[];
-    for(let r=0;r<d.ny;r++)for(let c=0;c<d.nx;c++)nd.push(old?old.d[Math.min(old.h-1,Math.floor((r+.5)/d.ny*old.h))*old.w+Math.min(old.w-1,Math.floor((c+.5)/d.nx*old.w))]:1);
-    p.custom={w:d.nx,h:d.ny,d:nd};
+const PX_DEF={pat:'all',react:'static',rate:1,mirror:false,c2:null,custom:null,soft:0,tail:.4,base:0,len:1,span:1,phase:0,rev:false,world:false,dir:0,seg:4,crv:0};
+const ensurePix=n=>n.pix||(n.pix=Object.assign({},PX_DEF));
+const pixIsDefault=p=>p.pat==='all'&&p.react==='static'&&!p.c2&&!p.soft&&!p.base&&(p.len||1)===1&&(p.span||1)===1&&!p.phase&&!p.rev&&!p.world&&!p.crv;
+const tidyPix=n=>{if(n.pix&&pixIsDefault(n.pix))n.pix=null};
+const BLOCKY=['blocks','fadeblocks','dimsteps'];
+const ARROWS=[['→',0],['↗',45],['↑',90],['↖',135],['←',180],['↙',225],['↓',270],['↘',315]];
+$('#pxArrows').innerHTML=ARROWS.map(([t,d])=>`<button data-d="${d}" style="padding:2px 8px">${t}</button>`).join('');
+function normCustom(p,d){
+  let cu=p.custom;
+  if(!cu||(!cu.frames&&!cu.d))cu={w:d.nx,h:d.ny,frames:[new Array(d.nx*d.ny).fill(1)],cur:0};
+  else if(!cu.frames)cu={w:cu.w,h:cu.h,frames:[cu.d],cur:0};
+  if(cu.w!==d.nx||cu.h!==d.ny){
+    cu.frames=cu.frames.map(f=>{const nd=[];for(let r=0;r<d.ny;r++)for(let c=0;c<d.nx;c++)nd.push(f[Math.min(cu.h-1,Math.floor((r+.5)/d.ny*cu.h))*cu.w+Math.min(cu.w-1,Math.floor((c+.5)/d.nx*cu.w))]);return nd});
+    cu.w=d.nx;cu.h=d.ny;
   }
-  const el=$('#pxCustom');el.style.gridTemplateColumns=`repeat(${d.nx},minmax(0,1fr))`;el.style.maxWidth=Math.min(440,d.nx*30)+'px';
-  el.innerHTML=p.custom.d.map((v,i)=>`<button data-i="${i}" class="${v?'on':''}"></button>`).join('');
+  cu.cur=Math.min(cu.cur||0,cu.frames.length-1);p.custom=cu;return cu;
 }
+function renderCustom(){
+  const row=P.rows[E.r],d=pixDims(row),p=ensurePix(edNode()),cu=normCustom(p,d);
+  $('#pxFrames').innerHTML=cu.frames.map((f,i)=>`<button class="chip${i===cu.cur?' on':''}" data-f="${i}">Frame ${i+1}</button>`).join('')+'<button id="pxAddFrame">+ Frame</button><button id="pxDelFrame">− Frame</button>';
+  const el=$('#pxCustom');
+  if(d.nx>40||d.ny>40){el.innerHTML='<small>Custom drawing works up to 40 nodes across. Lower Nodes across in the fixture panel to use it.</small>';el.style.gridTemplateColumns='1fr';return}
+  el.style.gridTemplateColumns=`repeat(${d.nx},minmax(0,1fr))`;el.style.maxWidth=Math.min(440,d.nx*30)+'px';
+  el.innerHTML=cu.frames[cu.cur].map((v,i)=>`<button data-i="${i}" class="${v?'on':''}"></button>`).join('');
+}
+const beatsTxt=v=>v+' beat'+(+v===1?'':'s');
 function refreshPix(){
   const row=P.rows[E.r],isP=!!PIX[row.type];$('#edPixSec').hidden=!isP;if(!isP)return;
-  const n=edNode(),p=n.pix||{pat:'all',react:'static',rate:1,mirror:false,c2:null},meter=p.react==='amp'||p.react==='freq';
+  const n=edNode(),p=Object.assign({},PX_DEF,n.pix||{}),meter=p.react==='amp'||p.react==='freq';
   $('#pxPats').innerHTML=PAT_LIST.map(([k,l])=>`<button class="chip${p.pat===k?' on':''}" data-p="${k}">${l}</button>`).join('');
   $('#pxReact').value=p.react;$('#pxRate').value=String(p.rate||1);
   $('#pxPatRow').hidden=meter;$('#pxRateRow').hidden=p.react!=='beat';$('#pxMirrorRow').hidden=!meter;
+  $('#pxTiming').hidden=meter;$('#pxDirRow').hidden=meter;$('#pxDirPad').hidden=meter||!p.world;
+  $('#pxBlockRow').hidden=meter||!BLOCKY.includes(p.pat);$('#pxSeg').value=String(p.seg||4);
+  const sv=(sel,val,txt)=>{$(sel).value=val;$(sel+'o').textContent=txt};
+  sv('#pxSoft',Math.round(p.soft*100),Math.round(p.soft*100)+'%');sv('#pxTail',Math.round((p.tail==null?.4:p.tail)*100),Math.round((p.tail==null?.4:p.tail)*100)+'%');
+  sv('#pxBase',Math.round(p.base*100),Math.round(p.base*100)+'%');sv('#pxCrv',p.crv||0,(p.crv>0?'+':'')+(p.crv||0));
+  sv('#pxLen',p.len||1,beatsTxt(p.len||1));sv('#pxSpan',p.span||1,beatsTxt(p.span||1));sv('#pxPhase',Math.round((p.phase||0)*100),Math.round((p.phase||0)*100)+'%');
+  $('#pxDirMode').value=p.world?'world':'local';$('#pxRev').checked=!!p.rev;sv('#pxDir',p.dir||0,(p.dir||0)+'°');
+  $('#pxTailRow').hidden=!(p.pat==='comet'||p.pat==='scanner');
   $('#pxMirror').checked=!!p.mirror;$('#pxGrad').checked=!!p.c2;$('#pxC2').value=p.c2||'#ff2ad4';
   const cw=$('#pxCustomWrap');cw.hidden=!(p.pat==='custom'&&!meter);if(!cw.hidden)renderCustom();
   $('#pxNote').textContent=meter?(feat?'Following the loaded audio file.':'No audio analysed yet, so a beat-driven stand-in is shown. Load an audio file (♪ Audio file) for the real thing.'):
-    p.react==='beat'?'The pattern flashes in time with the beat.':'';
+    p.react==='beat'?'The pattern flashes in time with the beat.':
+    (p.span||1)>1?`This pattern runs for ${beatsTxt(p.span)} across the following nodes on this row; each node keeps its own colour and brightness.`:'';
 }
 function drawPxPrev(){
   if(!E||!ed.open)return;const row=P.rows[E.r];if(!PIX[row.type])return;
-  const n=getN(E.r,E.b)||{},st={color:n.color||'#ffffff',on:true},phi=(performance.now()/1000)%1;
-  st.pix=pixelState(row,n,E.b+phi,st.color);
-  const c=$('#pxPrev'),x=c.getContext('2d'),d=pixDims(row),cell=Math.min((c.width-8)/d.nx,(c.height-8)/d.ny),gw=cell*d.nx,gh=cell*d.ny;
-  x.clearRect(0,0,c.width,c.height);x.save();x.translate((c.width-gw)/2,(c.height-gh)/2);pixGrid(x,st,d.nx,d.ny,0,0,gw,gh);x.restore();
+  const n=getN(E.r,E.b)||{},p=n.pix||null,st={color:n.color||'#ffffff',on:true},span=Math.max(.5,(p&&p.span)||1),t=(performance.now()/1000)%span;
+  st.pix=pixelState(row,n,E.b+t,st.color,p?{pix:p,start:E.b}:null);
+  const c=$('#pxPrev'),x=c.getContext('2d'),d=pixDims(row),gw=Math.min(c.width-8,(c.height-8)*d.nx/d.ny),gh=Math.max(d.ny===1?18:0,gw*d.ny/d.nx);
+  x.clearRect(0,0,c.width,c.height);x.save();x.translate((c.width-gw)/2,(c.height-gh)/2);pixGrid(x,st,d.nx,d.ny,0,0,gw,gh,row.diff||(row.type==='ledblind'?'frosted':'none'));x.restore();
 }
-function pxChanged(keep){const n=edNode();tidyPix(n);paintCell(E.r,E.b);if(!keep)refreshEd();save()}
+function pxChanged(keep){const n=edNode();tidyPix(n);paintAfter(E.r,E.b);if(!keep)refreshEd();save()}
+const pxCur=()=>{const p=ensurePix(edNode()),cu=normCustom(p,pixDims(P.rows[E.r]));return cu};
 $('#pxPats').onclick=e=>{const b=e.target.closest('button');if(!b)return;ensurePix(edNode()).pat=b.dataset.p;pxChanged()};
+[['#pxSoft','soft',.01,v=>v+'%'],['#pxTail','tail',.01,v=>v+'%'],['#pxBase','base',.01,v=>v+'%'],['#pxCrv','crv',1,v=>(v>0?'+':'')+v],
+ ['#pxLen','len',1,beatsTxt],['#pxSpan','span',1,beatsTxt],['#pxPhase','phase',.01,v=>v+'%'],['#pxDir','dir',1,v=>v+'°']].forEach(([sel,k,m,fmt])=>{
+  $(sel).oninput=e=>{ensurePix(edNode())[k]=+e.target.value*m;$(sel+'o').textContent=fmt(e.target.value);pxChanged(true)};
+});
+$('#pxSeg').onchange=e=>{const p=ensurePix(edNode());p.seg=+e.target.value;p.len=p.seg;p.span=p.seg;pxChanged()};
+$('#pxDirMode').onchange=e=>{ensurePix(edNode()).world=e.target.value==='world';pxChanged()};
+$('#pxRev').onchange=e=>{ensurePix(edNode()).rev=e.target.checked;pxChanged()};
+$('#pxArrows').onclick=e=>{const b=e.target.closest('button');if(!b)return;ensurePix(edNode()).dir=+b.dataset.d;pxChanged()};
 $('#pxReact').onchange=e=>{ensurePix(edNode()).react=e.target.value;pxChanged()};
 $('#pxRate').onchange=e=>{ensurePix(edNode()).rate=+e.target.value;pxChanged()};
 $('#pxMirror').onchange=e=>{ensurePix(edNode()).mirror=e.target.checked;pxChanged()};
 $('#pxGrad').onchange=e=>{ensurePix(edNode()).c2=e.target.checked?$('#pxC2').value:null;pxChanged()};
 $('#pxC2').oninput=e=>{if($('#pxGrad').checked){ensurePix(edNode()).c2=e.target.value;pxChanged(true)}};
-$('#pxCustom').onclick=e=>{const b=e.target.closest('button');if(!b)return;const p=ensurePix(edNode()),i=+b.dataset.i;p.custom.d[i]=p.custom.d[i]?0:1;b.classList.toggle('on');pxChanged(true)};
-$('#pxFill').onclick=()=>{ensurePix(edNode()).custom.d.fill(1);pxChanged()};
-$('#pxClear').onclick=()=>{ensurePix(edNode()).custom.d.fill(0);pxChanged()};
-$('#pxInv').onclick=()=>{const d=ensurePix(edNode()).custom.d;for(let i=0;i<d.length;i++)d[i]=d[i]?0:1;pxChanged()};
+$('#pxFrames').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;const cu=pxCur();
+  if(b.id==='pxAddFrame'){if(cu.frames.length<16){cu.frames.splice(cu.cur+1,0,cu.frames[cu.cur].slice());cu.cur++}}
+  else if(b.id==='pxDelFrame'){if(cu.frames.length>1){cu.frames.splice(cu.cur,1);cu.cur=Math.min(cu.cur,cu.frames.length-1)}}
+  else if(b.dataset.f!=null)cu.cur=+b.dataset.f;
+  pxChanged();
+};
+$('#pxCustom').onclick=e=>{const b=e.target.closest('button');if(!b)return;const cu=pxCur(),i=+b.dataset.i,f=cu.frames[cu.cur];f[i]=f[i]?0:1;b.classList.toggle('on');pxChanged(true)};
+$('#pxFill').onclick=()=>{const cu=pxCur();cu.frames[cu.cur].fill(1);pxChanged()};
+$('#pxClear').onclick=()=>{const cu=pxCur();cu.frames[cu.cur].fill(0);pxChanged()};
+$('#pxInv').onclick=()=>{const cu=pxCur(),f=cu.frames[cu.cur];for(let i=0;i<f.length;i++)f[i]=f[i]?0:1;pxChanged()};
 function drawPath(m){
   const c=$('#mPath'),x=c.getContext('2d'),W=c.width,H=c.height;
   x.clearRect(0,0,W,H);x.strokeStyle='#242a38';x.lineWidth=1;
@@ -4003,7 +4255,7 @@ async function renderVideo(o,ctl,onProg){
   const sc=makeScene(),sub=document.createElement('canvas'),acc=document.createElement('canvas');
   sub.width=acc.width=w;sub.height=acc.height=h;
   const sx=sub.getContext('2d'),ax=acc.getContext('2d'),prev=$('#rndPrev').getContext('2d');
-  const shutter=.5/fps,start=performance.now(),rate=P.bpm/60,opt={d:1,clean:true,nr:8,boost:1.5,rays:13,preview:-1,blend:'screen',fog:true,flare:true};
+  const shutter=.5/fps,start=performance.now(),rate=P.bpm/60,opt={d:1,clean:true,nr:8,boost:1.5,rays:13,preview:-1,blend:'screen',fog:true,flare:true,stripRes:260,stripWash:6};
   for(let f=0;f<n;f++){
     if(ctl.cancelled){motIdx=null;venc.close();throw new Error('cancelled')}
     if(err){motIdx=null;throw err}
@@ -4144,9 +4396,11 @@ $('#songClose').onclick=()=>songDlg.close();
 CW=+$('#zoom').value;
 syncHeader();syncBrush();renderGrid();spUI();spHandleRedirect();
 requestAnimationFrame(frame);
-window.__app={get P(){return P},beatToT:b=>beatToT(b),seek:b=>seek(b),audio:()=>audioEl,get win(){return[WS,WE]},get feat(){return feat},fixtureState,pixelState,aimTarget,renderVideo:(o,onProg)=>renderVideo(o,{cancelled:false},onProg||(()=>{})),
+const APP_VERSION='1.2.0';
+$('#verLine').textContent='Lightshow Choreographer v'+APP_VERSION;
+window.__app={get P(){return P},sizeOf,pixCol,hslHex,hexMix,beatToT:b=>beatToT(b),seek:b=>seek(b),audio:()=>audioEl,get win(){return[WS,WE]},get feat(){return feat},fixtureState,pixelState,aimTarget,renderVideo:(o,onProg)=>renderVideo(o,{cancelled:false},onProg||(()=>{})),
   frameURL:(beat,w,h,fx)=>{const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d'),sc=makeScene();
-    renderScene(x,sc,w,h,beat,0,{d:1,clean:true,nr:12,boost:1.5,rays:13,preview:-1,blend:'screen',fog:true,flare:true});if(fx)postFX(x,w,h,sc,3);return c.toDataURL('image/png')}};
+    renderScene(x,sc,w,h,beat,0,{d:1,clean:true,nr:12,boost:1.5,rays:13,preview:-1,blend:'screen',fog:true,flare:true,stripRes:260,stripWash:6});if(fx)postFX(x,w,h,sc,3);return c.toDataURL('image/png')}};
 })();
 </script>
 
