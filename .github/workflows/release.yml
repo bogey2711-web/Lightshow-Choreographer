@@ -63,7 +63,17 @@ jobs:
 
       - name: Build installer and attach it to the release
         if: steps.ver.outputs.release == 'yes'
-        run: npx electron-builder --win --publish always
+        shell: bash
+        run: |
+          # Build only, then upload with gh: electron-builder's own parallel uploads sometimes raced and failed with "Published releases must have a valid tag".
+          npx electron-builder --win --publish never
+          ls dist
+          VER="${{ steps.ver.outputs.version }}"
+          for try in 1 2 3; do
+            gh release upload "v$VER" "dist/Lightshow-Choreographer-Setup-$VER.exe" "dist/Lightshow-Choreographer-Setup-$VER.exe.blockmap" dist/latest.yml --clobber && break
+            echo "Upload attempt $try failed; retrying"; sleep 10
+            [ "$try" = 3 ] && exit 1
+          done
 
       - name: Publish the release now that every file is attached
         if: steps.ver.outputs.release == 'yes'
